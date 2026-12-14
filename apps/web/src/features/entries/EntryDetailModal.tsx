@@ -123,7 +123,12 @@ export function EntryDetailModal({
           )}
           <fieldset>
             <legend>Tags</legend>
-            <TagMultiSelect tags={tags} selectedIds={tagIDs} onToggle={toggle} />
+            <TagMultiSelect
+              tags={tags}
+              selectedIds={tagIDs}
+              onToggle={toggle}
+              onBulkChange={setTagIDs}
+            />
           </fieldset>
           <ModalFooter>
             <button className="secondary" type="button" onClick={onClose}>

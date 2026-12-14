@@ -1,6 +1,22 @@
 import { useTheme } from '../../app/ThemeContext'
 import type { ThemePreference } from '../../app/theme'
+import { SingleSelect } from '../../components/ui/SingleSelect'
 import { useSettings } from './useSettings'
+
+const supportedTimezones = Intl.supportedValuesOf('timeZone')
+
+function timezoneOptions(current: string) {
+  return [
+    ...new Set([
+      'UTC',
+      Intl.DateTimeFormat().resolvedOptions().timeZone,
+      current,
+      ...supportedTimezones,
+    ]),
+  ]
+    .filter(Boolean)
+    .map((timezone) => ({ value: timezone, label: timezone }))
+}
 
 export function SettingsPage({ setup = false }: { setup?: boolean }) {
   const { preference, setPreference } = useTheme()
@@ -8,7 +24,8 @@ export function SettingsPage({ setup = false }: { setup?: boolean }) {
     saveProfile,
     profileName,
     setProfileName,
-    user,
+    profileTimezone,
+    setProfileTimezone,
     isAdmin,
     saveOrganization,
     organizationName,
@@ -37,7 +54,13 @@ export function SettingsPage({ setup = false }: { setup?: boolean }) {
             </label>
             <label>
               Timezone
-              <input value={user.timezone} disabled />
+              <SingleSelect
+                label="Profile timezone"
+                value={profileTimezone}
+                options={timezoneOptions(profileTimezone)}
+                onValueChange={setProfileTimezone}
+                required
+              />
             </label>
             <button>Save profile</button>
           </form>
@@ -64,10 +87,12 @@ export function SettingsPage({ setup = false }: { setup?: boolean }) {
             </label>
             <label>
               Timezone
-              <input
+              <SingleSelect
+                label="Organization timezone"
                 value={organizationTimezone}
+                options={timezoneOptions(organizationTimezone)}
                 required
-                onChange={(event) => setOrganizationTimezone(event.target.value)}
+                onValueChange={setOrganizationTimezone}
               />
             </label>
             <button>Save organization</button>

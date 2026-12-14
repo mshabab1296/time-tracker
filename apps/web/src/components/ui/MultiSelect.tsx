@@ -13,10 +13,11 @@ type Props = {
   onOpenChange: (open: boolean) => void
   onSelect: (id: string) => void
   onRemove: (id: string) => void
+  onSelectAll: (ids: string[]) => void
+  onDeselectAll: () => void
   placeholder: string
   emptyMessage: string
   disabled?: boolean
-  closeOnSelect?: boolean
   showEmptyOnOpen?: boolean
 }
 
@@ -30,10 +31,11 @@ export function MultiSelect({
   onOpenChange,
   onSelect,
   onRemove,
+  onSelectAll,
+  onDeselectAll,
   placeholder,
   emptyMessage,
   disabled = false,
-  closeOnSelect = false,
   showEmptyOnOpen = false,
 }: Props) {
   const listId = useId()
@@ -42,9 +44,9 @@ export function MultiSelect({
   const visible = open && (options.length > 0 || query.trim().length > 0 || showEmptyOnOpen)
 
   function choose(id: string) {
-    onSelect(id)
+    if (selected.some((item) => item.id === id)) onRemove(id)
+    else onSelect(id)
     onQueryChange('')
-    if (closeOnSelect) onOpenChange(false)
   }
 
   return (
@@ -54,23 +56,10 @@ export function MultiSelect({
         if (!event.currentTarget.contains(event.relatedTarget)) onOpenChange(false)
       }}
     >
-      <div className="multi-select-field">
-        {selected.map((item) => (
-          <button
-            className="multi-select-chip"
-            type="button"
-            key={item.id}
-            disabled={disabled}
-            aria-label={`Remove ${item.label}`}
-            title={`Remove ${item.label}`}
-            onClick={() => onRemove(item.id)}
-          >
-            {item.label} <span aria-hidden="true">×</span>
-          </button>
-        ))}
+      <div className={`multi-select-field${selected.length ? ' has-selection' : ''}`}>
         <input
           type="search"
-          aria-label={`Search ${label.toLowerCase()}`}
+          aria-label={`Search ${label.toLowerCase()}; ${selected.length} selected`}
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={visible}
@@ -78,7 +67,7 @@ export function MultiSelect({
           aria-activedescendant={
             visible && options[focusedIndex] ? `${listId}-option-${focusedIndex}` : undefined
           }
-          placeholder={placeholder}
+          placeholder={selected.length ? `${selected.length} selected` : placeholder}
           value={query}
           disabled={disabled}
           onFocus={() => onOpenChange(true)}
@@ -126,6 +115,10 @@ export function MultiSelect({
           activeIndex={focusedIndex}
           onChoose={choose}
           emptyMessage={emptyMessage}
+          onSelectAll={() => onSelectAll(options.map((item) => item.id))}
+          onDeselectAll={onDeselectAll}
+          canSelectAll={options.some((item) => !selected.some((chosen) => chosen.id === item.id))}
+          canDeselectAll={selected.length > 0}
         />
       )}
     </div>

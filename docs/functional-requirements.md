@@ -138,35 +138,37 @@ TimeTracker is an organization-based application for recording working time and 
 ### FR-10 Personal reports
 
 1. A user shall be able to view their own completed time entries and total tracked duration.
-2. The user shall be able to filter their personal report by date range, project, tickets, and tags. Selecting multiple tickets shall match entries linked to any selected ticket.
-3. The user shall be able to group a personal summary by any combination and order of Project, Ticket, Tag, and Date.
-4. The user shall be able to download detailed and summary CSV versions of the filtered personal report.
+2. The user shall be able to filter their personal report by date range, projects, tickets, and tags. Selecting multiple projects or tickets shall match entries linked to any selected item in that filter.
+3. The user shall be able to group a personal summary by any combination and order of Member, Project, Ticket, Tag, and Date.
+4. Reports shall have separate Summary and Detailed tabs, with Summary selected by default and Ticket selected as its initial grouping. The user shall apply changes to the Summary grouping or order before the summary reloads. Each tab shall offer a download of its displayed filtered report in Excel, CSV, PDF, or JSON format.
 5. When filtering by multiple tags, an entry shall match if it has any selected tag.
 6. When grouped by tag, an entry with multiple tags shall appear in each applicable tag group; therefore, tag-group totals are not additive.
-7. Detailed report rows and CSV exports shall include all linked ticket references and titles when present; entries without tickets shall remain visible and group under an explicit no-ticket value when grouped by Ticket. An entry linked to multiple tickets shall appear in each matching Ticket group; overall report totals and detailed rows shall count the entry only once.
+7. Detailed report rows and exports shall include all linked ticket references and titles when present; entries without tickets shall remain visible and group under an explicit no-ticket value when grouped by Ticket. An entry linked to multiple tickets shall appear in each matching Ticket group; overall report totals and detailed rows shall count the entry only once.
+8. The Reports page shall show filtered analytics for the full result, independent of table pagination, including time trends and breakdowns by project, ticket, and tag. Ticket and tag charts shall explain that linked entries may appear in multiple groups.
 
 ### FR-11 Organization reports
 
 1. An Admin shall be able to view timesheets and total tracked duration for all members of their organization.
-2. An Admin shall be able to filter the report by date range, Member, Project, Ticket, and Tag.
+2. An Admin shall be able to filter the report by date range, Members, Projects, Tickets, and Tags. Multiple selections within each filter shall match any selected item. With no Members selected, all organization members are included. A non-Admin sees a Members field fixed to their own account and cannot report another member's entries.
 3. An Admin shall be able to group a summary by any combination and order of Member, Project, Ticket, Tag, and Date.
 4. Date grouping shall support Day, Week, and Month.
 5. Reports shall allow arbitrary start and end dates; the end date is inclusive.
 6. Reports shall include completed entries only. `RUNNING` and `PAUSED` timers shall not be included in report totals.
-7. The Admin shall be able to download both detailed and summary CSV exports. Detailed CSV includes individual entries; summary CSV aggregates the filtered data using the selected grouping.
+7. Reports shall have separate Summary and Detailed tabs, with Summary selected by default and Ticket selected as its initial grouping. The Admin shall apply changes to the Summary grouping or order before the summary reloads. Each tab shall offer a download of its displayed filtered report in Excel, CSV, PDF, or JSON format.
 8. When filtering by multiple tags, an entry shall match if it has any selected tag.
 9. When grouped by tag, an entry with multiple tags shall appear in each applicable tag group; therefore, tag-group totals are not additive.
-10. Detailed report rows and CSV exports shall include all linked ticket references and titles when present; entries without tickets shall remain visible and group under an explicit no-ticket value when grouped by Ticket. An entry linked to multiple tickets shall appear in each matching Ticket group; overall report totals and detailed rows shall count the entry only once.
+10. Detailed report rows and exports shall include all linked ticket references and titles when present; entries without tickets shall remain visible and group under an explicit no-ticket value when grouped by Ticket. An entry linked to multiple tickets shall appear in each matching Ticket group; overall report totals and detailed rows shall count the entry only once.
+11. Organization report analytics shall also show a member breakdown for Admins and use the same date range, filters, and selected report timezone as the report results.
 
 ## 7. Timezones
 
 ### FR-12 Timezone behavior
 
 1. Each user shall have a configurable timezone.
-2. Manual-entry input, timer/entry display, and personal reports shall use the user's timezone.
+2. Manual-entry input and timer/entry display shall use the user's timezone. Reports shall let the viewer choose their own timezone or the organization's timezone independently of the selected Members.
 3. An organization shall have a configurable timezone selected by its Admin at creation and editable later.
-4. Organization reports shall use the organization's current timezone for date boundaries, grouping, and day/week/month calculations.
-5. Changing an organization timezone shall not alter stored timestamps. Reports generated afterwards, including for historical data, shall use the current organization timezone; V1 does not retain timezone history.
+4. The selected report timezone shall determine date boundaries, grouping, and day/week/month calculations for every included member.
+5. Changing an organization timezone shall not alter stored timestamps. Reports generated afterwards using the organization timezone, including for historical data, shall use its current value; V1 does not retain timezone history.
 
 ## 8. Out of Scope for V1
 
@@ -179,6 +181,5 @@ TimeTracker is an organization-based application for recording working time and 
 - Tasks, task assignment, and broader project management
 - Jira and other ticket-board synchronization, provider credentials, and ticket workflow management
 - Payroll, billing, invoices, attendance, screenshots, and general productivity monitoring
-- PDF exports
 - General notifications beyond invitation delivery and in-app invitations
 - Timezone-history preservation

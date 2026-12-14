@@ -1,91 +1,167 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, type APIResponse } from '../../api/client'
-import type { ReportPage, SummaryPage, SummaryValue } from '../../types/domain'
+import type { ReportAnalytics, ReportPage, SummaryPage, SummaryValue } from '../../types/domain'
 import { firstDayOfMonth, localDate } from '../../utils/time'
 import { useWorkspace } from '../dashboard/WorkspaceContext'
 
 export function useReports() {
-  const { organizationID, isAdmin, members, projects, tags, setMessage } = useWorkspace()
+  const { organizationID, isAdmin, user, members, projects, tags, setMessage } = useWorkspace()
   const [report, setReport] = useState<ReportPage | null>(null)
-
   const [summary, setSummary] = useState<SummaryPage | null>(null)
+  const [analytics, setAnalytics] = useState<ReportAnalytics | null>(null)
+  const [analyticsLoading, setAnalyticsLoading] = useState(false)
+  const [reportView, setReportView] = useState<'summary' | 'detailed'>('summary')
 
-  const [reportView, setReportView] = useState<'detailed' | 'summary'>('detailed')
+  const [timezoneSource, setTimezoneSource] = useState<'user' | 'organization'>('user')
 
-  const [reportScope, setReportScope] = useState<'personal' | 'organization'>('personal')
+  useEffect(() => {
+    setTimezoneSource(isAdmin ? 'organization' : 'user')
+  }, [isAdmin])
 
   const [reportStartDate, setReportStartDate] = useState(firstDayOfMonth)
 
   const [reportEndDate, setReportEndDate] = useState(() => localDate())
 
-  const [reportUserID, setReportUserID] = useState('')
+  const [reportUserIDs, setReportUserIDs] = useState<string[]>([])
 
-  const [reportProjectID, setReportProjectID] = useState('')
+  const [reportProjectIDs, setReportProjectIDs] = useState<string[]>([])
   const [reportTicketIDs, setReportTicketIDs] = useState<string[]>([])
 
   const [reportTagIDs, setReportTagIDs] = useState<string[]>([])
 
-  const [reportGroupBy, setReportGroupBy] = useState<SummaryValue['dimension'][]>([
-    'project',
-    'date',
-  ])
-
+  const [reportGroupBy, setReportGroupBy] = useState<SummaryValue['dimension'][]>(['ticket'])
+  const [appliedGroupBy, setAppliedGroupBy] = useState<SummaryValue['dimension'][]>(['ticket'])
   const [reportDateGrouping, setReportDateGrouping] = useState<'day' | 'week' | 'month'>('day')
-
-  const [reportOffset, setReportOffset] = useState(0)
+  const [appliedDateGrouping, setAppliedDateGrouping] = useState<'day' | 'week' | 'month'>('day')
+  const [reportQueries, setReportQueries] = useState({ summary: '', detailed: '' })
+  const groupingDirty =
+    reportGroupBy.join(',') !== appliedGroupBy.join(',') ||
+    (reportGroupBy.includes('date') && reportDateGrouping !== appliedDateGrouping)
 
   const [reportLoading, setReportLoading] = useState(false)
+  const [reportExporting, setReportExporting] = useState(false)
+  const pendingRequests = useRef(0)
+  const requestSequence = useRef({ summary: 0, detailed: 0 })
+  const inFlight = useRef({ summary: '', detailed: '' })
+  const analyticsQuery = useRef('')
+  const analyticsInFlight = useRef('')
+  const analyticsSequence = useRef(0)
 
-  function reportParameters(offset = 0) {
+  function reportParameters(
+    view: 'summary' | 'detailed',
+    offset = 0,
+    groups = appliedGroupBy,
+    dateGrouping = appliedDateGrouping,
+  ) {
     const parameters = new URLSearchParams({
       organizationId: organizationID,
-      scope: reportScope,
+      timezone: timezoneSource,
       startDate: reportStartDate,
       endDate: reportEndDate,
       limit: '25',
       offset: String(offset),
-      dateGrouping: reportDateGrouping,
     })
-    if (reportScope === 'organization' && reportUserID) parameters.set('userId', reportUserID)
-    if (reportProjectID) parameters.set('projectId', reportProjectID)
+    if (isAdmin) reportUserIDs.forEach((id) => parameters.append('userId', id))
+    reportProjectIDs.forEach((id) => parameters.append('projectId', id))
     reportTicketIDs.forEach((id) => parameters.append('ticketId', id))
     reportTagIDs.forEach((id) => parameters.append('tagId', id))
-    reportGroupBy.forEach((dimension) => parameters.append('groupBy', dimension))
+    if (view === 'summary') {
+      parameters.set('dateGrouping', dateGrouping)
+      groups.forEach((dimension) => parameters.append('groupBy', dimension))
+    }
     return parameters
   }
 
-  async function loadReport(offset = reportOffset) {
+  async function loadReport(
+    view: 'summary' | 'detailed' = reportView,
+    offset = 0,
+    groups = appliedGroupBy,
+    dateGrouping = appliedDateGrouping,
+  ) {
     if (!organizationID) return
+    if (offset === 0) void loadAnalytics()
+    const parameters = reportParameters(view, offset, groups, dateGrouping)
+    const requestQuery = parameters.toString()
+    if (inFlight.current[view] === requestQuery) return
+    const query = reportParameters(view, 0, groups, dateGrouping).toString()
+    inFlight.current[view] = requestQuery
+    const sequence = ++requestSequence.current[view]
+    pendingRequests.current++
     setReportLoading(true)
     try {
-      if (reportView === 'detailed') {
-        const result = await api<ReportPage>(`/reports/entries?${reportParameters(offset)}`)
+      if (view === 'detailed') {
+        const result = await api<ReportPage>(`/reports/entries?${parameters}`)
+        if (sequence !== requestSequence.current[view]) return
         if (result.error) setMessage(result.error.message, 'error')
         else {
           setReport(result.data)
-          setReportOffset(offset)
+          setReportQueries((current) => ({ ...current, detailed: query }))
         }
       } else {
-        const result = await api<SummaryPage>(`/reports/summary?${reportParameters(offset)}`)
+        const result = await api<SummaryPage>(`/reports/summary?${parameters}`)
+        if (sequence !== requestSequence.current[view]) return
         if (result.error) setMessage(result.error.message, 'error')
         else {
           setSummary(result.data)
-          setReportOffset(offset)
+          setReportQueries((current) => ({ ...current, summary: query }))
         }
       }
+    } catch {
+      if (sequence === requestSequence.current[view])
+        setMessage('Unable to load the report.', 'error')
     } finally {
-      setReportLoading(false)
+      if (inFlight.current[view] === requestQuery) inFlight.current[view] = ''
+      pendingRequests.current--
+      setReportLoading(pendingRequests.current > 0)
     }
   }
 
-  async function downloadReport(format: 'detailed' | 'summary') {
-    if (!organizationID) return
-    setReportLoading(true)
+  async function loadAnalytics() {
+    const query = reportParameters('detailed').toString()
+    if (analyticsQuery.current === query || analyticsInFlight.current === query) return
+    analyticsInFlight.current = query
+    const sequence = ++analyticsSequence.current
+    setAnalytics(null)
+    setAnalyticsLoading(true)
     try {
-      const response = await fetch(
-        `/api/v1/reports/export?format=${format}&${reportParameters(0)}`,
-        { credentials: 'include' },
-      )
+      const result = await api<ReportAnalytics>(`/reports/analytics?${query}`)
+      if (sequence !== analyticsSequence.current) return
+      if (result.error) setMessage(result.error.message, 'error')
+      else {
+        setAnalytics(result.data)
+        analyticsQuery.current = query
+      }
+    } catch {
+      if (sequence === analyticsSequence.current) setMessage('Unable to load analytics.', 'error')
+    } finally {
+      if (analyticsInFlight.current === query) analyticsInFlight.current = ''
+      if (sequence === analyticsSequence.current) setAnalyticsLoading(false)
+    }
+  }
+
+  function selectReportView(view: 'summary' | 'detailed') {
+    setReportView(view)
+    const query = reportParameters(view).toString()
+    if (reportQueries[view] !== query) void loadReport(view, 0)
+  }
+
+  async function applySummaryGrouping() {
+    if (!reportGroupBy.length) return
+    setAppliedGroupBy(reportGroupBy)
+    setAppliedDateGrouping(reportDateGrouping)
+    setSummary(null)
+    setReportQueries((current) => ({ ...current, summary: '' }))
+    await loadReport('summary', 0, reportGroupBy, reportDateGrouping)
+  }
+
+  async function downloadReport(format: 'excel' | 'csv' | 'pdf' | 'json') {
+    const query = reportQueries[reportView]
+    if (!query) return
+    setReportExporting(true)
+    try {
+      const response = await fetch(`/api/v1/reports/export?format=${format}&${query}`, {
+        credentials: 'include',
+      })
       if (!response.ok) {
         const result = (await response.json()) as APIResponse<never>
         setMessage(result.error?.message ?? 'Unable to download the report.', 'error')
@@ -97,11 +173,15 @@ export function useReports() {
       link.href = url
       link.download =
         response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ??
-        `time-report-${format}.csv`
+        `time-report.${format === 'excel' ? 'xlsx' : format}`
+      document.body.appendChild(link)
       link.click()
-      URL.revokeObjectURL(url)
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch {
+      setMessage('Unable to download the report.', 'error')
     } finally {
-      setReportLoading(false)
+      setReportExporting(false)
     }
   }
 
@@ -111,56 +191,62 @@ export function useReports() {
     )
   }
 
-  function toggleReportGroup(dimension: SummaryValue['dimension']) {
-    setReportGroupBy((values) =>
-      values.includes(dimension)
-        ? values.filter((value) => value !== dimension)
-        : [...values, dimension],
-    )
+  function changeReportGroups(next: SummaryValue['dimension'][]) {
+    setReportGroupBy(next)
   }
 
-  function moveReportGroup(index: number, direction: -1 | 1) {
-    setReportGroupBy((values) => {
-      const target = index + direction
-      if (target < 0 || target >= values.length) return values
-      const result = [...values]
-      ;[result[index], result[target]] = [result[target], result[index]]
-      return result
-    })
+  function changeTimezoneSource(source: 'user' | 'organization') {
+    setTimezoneSource(source)
+    setReport(null)
+    setSummary(null)
+    setAnalytics(null)
+    analyticsQuery.current = ''
+    analyticsSequence.current++
+    setAnalyticsLoading(false)
+    setReportQueries({ summary: '', detailed: '' })
+  }
+
+  function changeDateGrouping(value: 'day' | 'week' | 'month') {
+    setReportDateGrouping(value)
   }
 
   return {
     reportView,
+    selectReportView,
     report,
     summary,
-    reportScope,
-    setReportView,
-    setReportOffset,
+    analytics,
+    analyticsLoading,
+    groupingDirty,
+    timezoneSource,
     reportStartDate,
     setReportStartDate,
     reportEndDate,
     setReportEndDate,
     isAdmin,
-    setReportScope,
-    setReportUserID,
-    setReportGroupBy,
-    reportUserID,
+    changeTimezoneSource,
+    setReportUserIDs,
+    reportUserIDs,
     members,
-    reportProjectID,
+    user,
+    reportProjectIDs,
     organizationID,
     reportTicketIDs,
     setReportTicketIDs,
-    setReportProjectID,
+    setReportProjectIDs,
     projects,
     tags,
     reportTagIDs,
+    setReportTagIDs,
     toggleReportTag,
     reportGroupBy,
-    toggleReportGroup,
-    moveReportGroup,
+    changeReportGroups,
     reportDateGrouping,
-    setReportDateGrouping,
+    changeDateGrouping,
+    applySummaryGrouping,
     reportLoading,
+    reportExporting,
+    reportQueries,
     loadReport,
     downloadReport,
   }

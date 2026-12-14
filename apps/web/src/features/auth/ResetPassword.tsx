@@ -50,7 +50,9 @@ export function ResetPassword({ onReset }: { onReset: () => void }) {
           minLength={8}
           hint="At least 8 characters, one uppercase letter, and one number."
         />
-        <button disabled={busy}>{busy ? 'Working…' : 'Set password'}</button>
+        <button disabled={busy} aria-busy={busy}>
+          {busy ? 'Working…' : 'Set password'}
+        </button>
       </form>
       {message && (
         <p

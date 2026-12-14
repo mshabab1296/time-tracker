@@ -1,7 +1,7 @@
 import { useEntries } from './useEntries'
 import { entryDateTime, hoursMinutes } from '../../utils/time'
 import { EmptyState } from '../../components/ui/EmptyState'
-import { IconButton } from '../../components/ui/IconButton'
+import { EntryActionsMenu } from '../../components/ui/EntryActionsMenu'
 import { EntryDetailDialog } from './EntryDetailDialog'
 import { SingleSelect } from '../../components/ui/SingleSelect'
 import { useEntryDetail } from './useEntryDetail'
@@ -166,18 +166,15 @@ export function EntriesPage() {
                     </td>
                     <td data-label="Actions">
                       <span className="row-actions">
-                        <IconButton
-                          label={`View ${entry.description}`}
-                          icon="◉"
-                          onClick={() => void detail.openEntryDetail(entry.id, 'view')}
+                        <EntryActionsMenu
+                          description={entry.description}
+                          onView={() => void detail.openEntryDetail(entry.id, 'view')}
+                          onEdit={
+                            entry.userId === user.id
+                              ? () => void detail.openEntryDetail(entry.id, 'edit')
+                              : undefined
+                          }
                         />
-                        {entry.userId === user.id && (
-                          <IconButton
-                            label={`Edit ${entry.description}`}
-                            icon="✎"
-                            onClick={() => void detail.openEntryDetail(entry.id, 'edit')}
-                          />
-                        )}
                       </span>
                     </td>
                   </tr>

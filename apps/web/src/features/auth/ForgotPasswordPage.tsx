@@ -46,7 +46,9 @@ export function ForgotPasswordPage({ invitationToken }: { invitationToken?: stri
             onChange={(event) => setEmail(event.target.value)}
           />
         </label>
-        <button disabled={busy}>{busy ? 'Working…' : 'Send reset link'}</button>
+        <button disabled={busy} aria-busy={busy}>
+          {busy ? 'Working…' : 'Send reset link'}
+        </button>
       </form>
       <div className="links">
         <Link to={authPath('login', invitationToken)}>Log in</Link>

@@ -6,6 +6,13 @@ export function duration(seconds: number) {
 export function hoursMinutes(seconds: number) {
   return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`
 }
+export function parseDurationMinutes(value: string): number | null {
+  const match = value.trim().match(/^(?:(\d+)\s*h\s*)?(?:(\d+)\s*m)?$/i)
+  if (!match || (!match[1] && !match[2])) return null
+
+  const minutes = Number(match[1] ?? 0) * 60 + Number(match[2] ?? 0)
+  return Number.isSafeInteger(minutes) && minutes > 0 ? minutes : null
+}
 export function dateInTimezone(timezone: string, date = new Date()) {
   const values = new Intl.DateTimeFormat('en-US', {
     timeZone: timezone,

@@ -819,7 +819,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Name"
+                "$ref": "#/components/schemas/ProfileUpdate"
               }
             }
           }
@@ -5517,17 +5517,18 @@
             }
           },
           {
-            "name": "scope",
+            "name": "timezone",
             "in": "query",
             "required": false,
             "schema": {
               "type": "string",
               "enum": [
-                "personal",
+                "user",
                 "organization"
               ],
-              "default": "personal"
-            }
+              "default": "user"
+            },
+            "description": "Selects the date-boundary and display timezone only: user uses the viewer's timezone; organization uses the current organization timezone. Member access is independent."
           },
           {
             "name": "startDate",
@@ -5552,18 +5553,30 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "style": "form",
+            "explode": true,
+            "description": "Repeated UUIDs; an Admin matches any selected member and omitting the filter includes all organization members. A non-Admin can only request their own entries."
           },
           {
             "name": "projectId",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "style": "form",
+            "explode": true,
+            "description": "Repeated UUIDs; matches any selected project. Omit for all projects."
           },
           {
             "name": "ticketId",
@@ -5707,17 +5720,18 @@
             }
           },
           {
-            "name": "scope",
+            "name": "timezone",
             "in": "query",
             "required": false,
             "schema": {
               "type": "string",
               "enum": [
-                "personal",
+                "user",
                 "organization"
               ],
-              "default": "personal"
-            }
+              "default": "user"
+            },
+            "description": "Selects the date-boundary and display timezone only: user uses the viewer's timezone; organization uses the current organization timezone. Member access is independent."
           },
           {
             "name": "startDate",
@@ -5742,18 +5756,30 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "style": "form",
+            "explode": true,
+            "description": "Repeated UUIDs; an Admin matches any selected member and omitting the filter includes all organization members. A non-Admin can only request their own entries."
           },
           {
             "name": "projectId",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "style": "form",
+            "explode": true,
+            "description": "Repeated UUIDs; matches any selected project. Omit for all projects."
           },
           {
             "name": "ticketId",
@@ -5866,6 +5892,40 @@
         "description": "Summary grouping is bounded to 10,000 distinct groups and 1,000,000 contributions. Excessive complexity returns 422 REPORT_COMPLEXITY_EXCEEDED without truncated data or partial CSV."
       }
     },
+    "/api/v1/reports/analytics": {
+      "get": {
+        "summary": "GET /api/v1/reports/analytics",
+        "operationId": "get__api_v1_reports_analytics",
+        "description": "Complete filtered aggregates for report charts, independent of table pagination. Ticket and tag groups may each count the same entry more than once.",
+        "security": [{ "sessionCookie": [] }],
+        "parameters": [
+          { "name": "organizationId", "in": "query", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "timezone", "in": "query", "schema": { "type": "string", "enum": ["user", "organization"], "default": "user" } },
+          { "name": "startDate", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "endDate", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "userId", "in": "query", "schema": { "type": "array", "items": { "type": "string", "format": "uuid" } }, "style": "form", "explode": true },
+          { "name": "projectId", "in": "query", "schema": { "type": "array", "items": { "type": "string", "format": "uuid" } }, "style": "form", "explode": true },
+          { "name": "ticketId", "in": "query", "schema": { "type": "array", "items": { "type": "string", "format": "uuid" } }, "style": "form", "explode": true },
+          { "name": "tagId", "in": "query", "schema": { "type": "array", "items": { "type": "string", "format": "uuid" } }, "style": "form", "explode": true }
+        ],
+        "responses": {
+          "200": {
+            "description": "Filtered analytics",
+            "content": { "application/json": { "schema": {
+              "type": "object",
+              "required": ["data", "error", "meta"],
+              "properties": {
+                "data": { "$ref": "#/components/schemas/ReportAnalytics" },
+                "error": { "type": "null" },
+                "meta": { "type": "object", "additionalProperties": true }
+              },
+              "additionalProperties": false
+            } } }
+          },
+          "default": { "description": "Error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Failure" } } } }
+        }
+      }
+    },
     "/api/v1/reports/export": {
       "get": {
         "summary": "GET /api/v1/reports/export",
@@ -5886,17 +5946,18 @@
             }
           },
           {
-            "name": "scope",
+            "name": "timezone",
             "in": "query",
             "required": false,
             "schema": {
               "type": "string",
               "enum": [
-                "personal",
+                "user",
                 "organization"
               ],
-              "default": "personal"
-            }
+              "default": "user"
+            },
+            "description": "Selects the date-boundary and display timezone only: user uses the viewer's timezone; organization uses the current organization timezone. Member access is independent."
           },
           {
             "name": "startDate",
@@ -5921,18 +5982,30 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "style": "form",
+            "explode": true,
+            "description": "Repeated UUIDs; an Admin matches any selected member and omitting the filter includes all organization members. A non-Admin can only request their own entries."
           },
           {
             "name": "projectId",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "style": "form",
+            "explode": true,
+            "description": "Repeated UUIDs; matches any selected project. Omit for all projects."
           },
           {
             "name": "ticketId",
@@ -5982,10 +6055,15 @@
             "schema": {
               "type": "string",
               "enum": [
+                "excel",
+                "csv",
+                "pdf",
+                "json",
                 "detailed",
                 "summary"
               ]
-            }
+            },
+            "description": "Choose excel, csv, pdf, or json. Grouping is inferred from the presence of groupBy. detailed and summary remain as legacy CSV aliases."
           }
         ],
         "responses": {
@@ -6003,6 +6081,38 @@
               "text/csv": {
                 "schema": {
                   "type": "string"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["view", "timezone", "startDate", "endDate", "totalDurationSeconds", "groupBy", "dateGrouping", "items"],
+                  "properties": {
+                    "view": { "type": "string", "enum": ["detailed", "summary"] },
+                    "timezone": { "type": "string" },
+                    "startDate": { "type": "string", "format": "date" },
+                    "endDate": { "type": "string", "format": "date" },
+                    "totalDurationSeconds": { "type": "integer" },
+                    "groupBy": { "type": "array", "items": { "type": "string" } },
+                    "dateGrouping": { "type": "string" },
+                    "items": { "type": "array", "items": { "oneOf": [
+                      { "$ref": "#/components/schemas/ReportEntries/properties/items/items" },
+                      { "$ref": "#/components/schemas/ReportSummary/properties/items/items" }
+                    ] } }
+                  },
+                  "additionalProperties": false
                 }
               }
             }
@@ -6036,7 +6146,7 @@
             }
           }
         },
-        "description": "Summary grouping is bounded to 10,000 distinct groups and 1,000,000 contributions. Excessive complexity returns 422 REPORT_COMPLEXITY_EXCEEDED without truncated data or partial CSV."
+        "description": "Exports all filtered rows, independent of screen pagination. With groupBy, exports the summary; otherwise exports detailed entries. Summary grouping is bounded to 10,000 distinct groups and 1,000,000 contributions. Excessive complexity returns 422 REPORT_COMPLEXITY_EXCEEDED without truncated files."
       }
     }
   },
@@ -6182,6 +6292,22 @@
         "required": [
           "name"
         ],
+        "additionalProperties": false
+      },
+      "ProfileUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "timezone": {
+            "type": "string",
+            "description": "IANA timezone. Omit to keep the current profile timezone."
+          }
+        },
+        "required": ["name"],
         "additionalProperties": false
       },
       "Organization": {
@@ -7055,7 +7181,6 @@
           "limit",
           "offset",
           "timezone",
-          "scope",
           "startDate",
           "endDate",
           "items"
@@ -7079,13 +7204,6 @@
           },
           "timezone": {
             "type": "string"
-          },
-          "scope": {
-            "type": "string",
-            "enum": [
-              "personal",
-              "organization"
-            ]
           },
           "startDate": {
             "type": "string",
@@ -7183,6 +7301,33 @@
         },
         "additionalProperties": false
       },
+      "ReportAnalyticsGroup": {
+        "type": "object",
+        "required": ["key", "label", "durationSeconds"],
+        "properties": {
+          "key": { "type": "string" },
+          "label": { "type": "string" },
+          "durationSeconds": { "type": "integer" }
+        },
+        "additionalProperties": false
+      },
+      "ReportAnalytics": {
+        "type": "object",
+        "required": ["totalDurationSeconds", "timezone", "startDate", "endDate", "dateGrouping", "dates", "projects", "members", "tickets", "tags"],
+        "properties": {
+          "totalDurationSeconds": { "type": "integer" },
+          "timezone": { "type": "string" },
+          "startDate": { "type": "string", "format": "date" },
+          "endDate": { "type": "string", "format": "date" },
+          "dateGrouping": { "type": "string", "enum": ["day", "week", "month"] },
+          "dates": { "type": "array", "items": { "$ref": "#/components/schemas/ReportAnalyticsGroup" } },
+          "projects": { "type": "array", "items": { "$ref": "#/components/schemas/ReportAnalyticsGroup" } },
+          "members": { "type": "array", "items": { "$ref": "#/components/schemas/ReportAnalyticsGroup" } },
+          "tickets": { "type": "array", "items": { "$ref": "#/components/schemas/ReportAnalyticsGroup" } },
+          "tags": { "type": "array", "items": { "$ref": "#/components/schemas/ReportAnalyticsGroup" } }
+        },
+        "additionalProperties": false
+      },
       "ReportSummary": {
         "type": "object",
         "required": [
@@ -7191,7 +7336,6 @@
           "limit",
           "offset",
           "timezone",
-          "scope",
           "startDate",
           "endDate",
           "items",
@@ -7217,13 +7361,6 @@
           },
           "timezone": {
             "type": "string"
-          },
-          "scope": {
-            "type": "string",
-            "enum": [
-              "personal",
-              "organization"
-            ]
           },
           "startDate": {
             "type": "string",

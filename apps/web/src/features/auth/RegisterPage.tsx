@@ -101,7 +101,9 @@ export function RegisterPage({ invitationToken }: { invitationToken?: string }) 
           onChange={setConfirmPassword}
           autoComplete="new-password"
         />
-        <button disabled={busy}>{busy ? 'Working…' : 'Register'}</button>
+        <button disabled={busy} aria-busy={busy}>
+          {busy ? 'Working…' : 'Register'}
+        </button>
       </form>
       <div className="links">
         <Link to={authPath('login', invitationToken)}>Log in</Link>

@@ -46,16 +46,16 @@ type timerEvent struct {
 type interval struct{ Start, End time.Time }
 
 type reportRequest struct {
-	OrganizationID          uuid.UUID
-	Scope, Timezone         string
-	Location                *time.Location
-	Start, End, RangeEnd    time.Time
-	TargetUserID, ProjectID *uuid.UUID
-	TicketIDs               []uuid.UUID
-	TagIDs                  []uuid.UUID
-	Limit, Offset           int
-	GroupBy                 []string
-	DateGrouping            string
+	OrganizationID            uuid.UUID
+	Timezone                  string
+	Location                  *time.Location
+	Start, End, RangeEnd      time.Time
+	TargetUserIDs, ProjectIDs []uuid.UUID
+	TicketIDs                 []uuid.UUID
+	TagIDs                    []uuid.UUID
+	Limit, Offset             int
+	GroupBy                   []string
+	DateGrouping              string
 }
 
 type reportData struct {
@@ -91,8 +91,8 @@ func (handler Handler) Entries(writer http.ResponseWriter, request *http.Request
 	respond(writer, http.StatusOK, map[string]any{
 		"items": items, "total": len(data.Entries), "totalDurationSeconds": data.Total,
 		"limit": data.Request.Limit, "offset": data.Request.Offset, "timezone": data.Request.Timezone,
-		"scope": data.Request.Scope, "startDate": data.Request.Start.Format("2006-01-02"),
-		"endDate": data.Request.End.Format("2006-01-02"),
+		"startDate": data.Request.Start.Format("2006-01-02"),
+		"endDate":   data.Request.End.Format("2006-01-02"),
 	})
 }
 
@@ -111,24 +111,29 @@ func (handler Handler) Summary(writer http.ResponseWriter, request *http.Request
 	respond(writer, http.StatusOK, map[string]any{
 		"items": rows[start:end], "total": len(rows), "totalDurationSeconds": data.Total,
 		"limit": data.Request.Limit, "offset": data.Request.Offset, "timezone": data.Request.Timezone,
-		"scope": data.Request.Scope, "startDate": data.Request.Start.Format("2006-01-02"),
-		"endDate": data.Request.End.Format("2006-01-02"), "groupBy": data.Request.GroupBy,
+		"startDate": data.Request.Start.Format("2006-01-02"),
+		"endDate":   data.Request.End.Format("2006-01-02"), "groupBy": data.Request.GroupBy,
 		"dateGrouping": data.Request.DateGrouping,
 	})
 }
 
 func (handler Handler) Export(writer http.ResponseWriter, request *http.Request) {
 	format := request.URL.Query().Get("format")
-	if format != "detailed" && format != "summary" {
-		respondError(writer, http.StatusBadRequest, "VALIDATION_ERROR", "Export format must be detailed or summary.")
+	summaryMode := len(request.URL.Query()["groupBy"]) > 0
+	if format == "detailed" || format == "summary" {
+		summaryMode = format == "summary"
+		format = "csv"
+	}
+	if format != "csv" && format != "excel" && format != "pdf" && format != "json" {
+		respondError(writer, http.StatusBadRequest, "VALIDATION_ERROR", "Export format must be excel, csv, pdf, or json.")
 		return
 	}
-	data, ok := handler.buildReport(writer, request, format == "summary")
+	data, ok := handler.buildReport(writer, request, summaryMode)
 	if !ok {
 		return
 	}
 	var summary []summaryRow
-	if format == "summary" {
+	if summaryMode {
 		var err error
 		summary, err = summarize(data)
 		if err != nil {
@@ -136,17 +141,20 @@ func (handler Handler) Export(writer http.ResponseWriter, request *http.Request)
 			return
 		}
 	}
-	filename := fmt.Sprintf("time-report-%s-%s-to-%s.csv", format, data.Request.Start.Format("2006-01-02"), data.Request.End.Format("2006-01-02"))
-	writer.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	content, contentType, extension, err := renderExport(format, data, summary, summaryMode)
+	if err != nil {
+		respondError(writer, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to generate the report download.")
+		return
+	}
+	mode := "detailed"
+	if summaryMode {
+		mode = "summary"
+	}
+	filename := fmt.Sprintf("time-report-%s-%s-to-%s.%s", mode, data.Request.Start.Format("2006-01-02"), data.Request.End.Format("2006-01-02"), extension)
+	writer.Header().Set("Content-Type", contentType)
 	writer.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 	writer.WriteHeader(http.StatusOK)
-	csvWriter := csv.NewWriter(writer)
-	if format == "detailed" {
-		writeDetailedCSV(csvWriter, data)
-	} else {
-		writeSummaryCSV(csvWriter, data, summary)
-	}
-	csvWriter.Flush()
+	_, _ = writer.Write(content)
 }
 
 func (handler Handler) buildReport(writer http.ResponseWriter, request *http.Request, requireGrouping bool) (reportData, bool) {
@@ -203,32 +211,35 @@ func (handler Handler) parseRequest(writer http.ResponseWriter, request *http.Re
 		respondError(writer, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load the report.")
 		return reportRequest{}, false
 	}
-	scope := query.Get("scope")
-	if scope == "" {
-		scope = "personal"
-	}
-	if scope != "personal" && scope != "organization" {
-		respondError(writer, http.StatusBadRequest, "VALIDATION_ERROR", "Report scope must be personal or organization.")
+	if query.Has("scope") {
+		respondError(writer, http.StatusBadRequest, "VALIDATION_ERROR", "Use timezone to select the report timezone.")
 		return reportRequest{}, false
 	}
-	if scope == "organization" && role != "ADMIN" {
-		respondError(writer, http.StatusForbidden, "FORBIDDEN", "Only an Admin can view an organization report.")
+	timezoneSelection := query.Get("timezone")
+	if timezoneSelection == "" {
+		timezoneSelection = "user"
+	}
+	if timezoneSelection != "user" && timezoneSelection != "organization" {
+		respondError(writer, http.StatusBadRequest, "VALIDATION_ERROR", "Report timezone must be user or organization.")
 		return reportRequest{}, false
 	}
 	timezone := userTimezone
-	var targetUserID *uuid.UUID
-	if scope == "personal" {
-		targetUserID = &actorID
-	} else {
+	if timezoneSelection == "organization" {
 		timezone = organizationTimezone
-		if rawUserID := query.Get("userId"); rawUserID != "" {
-			parsed, parseErr := uuid.Parse(rawUserID)
-			if parseErr != nil || parsed == uuid.Nil {
-				respondError(writer, http.StatusBadRequest, "VALIDATION_ERROR", "A valid member identifier is required.")
+	}
+	selectedUserIDs, ok := parseFilterIDs(writer, query["userId"], "Member")
+	if !ok {
+		return reportRequest{}, false
+	}
+	targetUserIDs := selectedUserIDs
+	if role != "ADMIN" {
+		for _, userID := range selectedUserIDs {
+			if userID != actorID {
+				respondError(writer, http.StatusForbidden, "FORBIDDEN", "You can only report your own time entries.")
 				return reportRequest{}, false
 			}
-			targetUserID = &parsed
 		}
+		targetUserIDs = []uuid.UUID{actorID}
 	}
 	location, err := time.LoadLocation(timezone)
 	if err != nil {
@@ -246,7 +257,7 @@ func (handler Handler) parseRequest(writer http.ResponseWriter, request *http.Re
 		respondError(writer, http.StatusBadRequest, "VALIDATION_ERROR", "End date must use YYYY-MM-DD and not precede the start date.")
 		return reportRequest{}, false
 	}
-	projectID, ok := optionalUUID(writer, query.Get("projectId"), "project")
+	projectIDs, ok := parseFilterIDs(writer, query["projectId"], "Project")
 	if !ok {
 		return reportRequest{}, false
 	}
@@ -262,7 +273,7 @@ func (handler Handler) parseRequest(writer http.ResponseWriter, request *http.Re
 	if !ok {
 		return reportRequest{}, false
 	}
-	groupBy, ok := parseGroupBy(writer, query["groupBy"], scope, requireGrouping)
+	groupBy, ok := parseGroupBy(writer, query["groupBy"], requireGrouping)
 	if !ok {
 		return reportRequest{}, false
 	}
@@ -274,17 +285,17 @@ func (handler Handler) parseRequest(writer http.ResponseWriter, request *http.Re
 		respondError(writer, http.StatusBadRequest, "VALIDATION_ERROR", "Date grouping must be day, week, or month.")
 		return reportRequest{}, false
 	}
-	return reportRequest{OrganizationID: organizationID, Scope: scope, Timezone: timezone, Location: location, Start: start, End: end, RangeEnd: end.AddDate(0, 0, 1), TargetUserID: targetUserID, ProjectID: projectID, TicketIDs: ticketIDs, TagIDs: tagIDs, Limit: limit, Offset: offset, GroupBy: groupBy, DateGrouping: dateGrouping}, true
+	return reportRequest{OrganizationID: organizationID, Timezone: timezone, Location: location, Start: start, End: end, RangeEnd: end.AddDate(0, 0, 1), TargetUserIDs: targetUserIDs, ProjectIDs: projectIDs, TicketIDs: ticketIDs, TagIDs: tagIDs, Limit: limit, Offset: offset, GroupBy: groupBy, DateGrouping: dateGrouping}, true
 }
 
-func parseGroupBy(writer http.ResponseWriter, raw []string, scope string, required bool) ([]string, bool) {
+func parseGroupBy(writer http.ResponseWriter, raw []string, required bool) ([]string, bool) {
 	result := make([]string, 0)
 	seen := make(map[string]bool)
 	for _, item := range raw {
 		for _, dimension := range strings.Split(item, ",") {
 			dimension = strings.ToLower(strings.TrimSpace(dimension))
-			if !validGroupDimensions[dimension] || seen[dimension] || scope == "personal" && dimension == "member" {
-				respondError(writer, http.StatusBadRequest, "VALIDATION_ERROR", "Group dimensions must be unique supported values for this report scope.")
+			if !validGroupDimensions[dimension] || seen[dimension] {
+				respondError(writer, http.StatusBadRequest, "VALIDATION_ERROR", "Group dimensions must be unique supported values.")
 				return nil, false
 			}
 			seen[dimension] = true
@@ -301,13 +312,13 @@ func parseGroupBy(writer http.ResponseWriter, raw []string, scope string, requir
 func (handler Handler) loadEntries(request *http.Request, input reportRequest) ([]reportEntry, error) {
 	arguments := []any{input.OrganizationID, input.Start.UTC(), input.RangeEnd.UTC()}
 	filters := []string{"te.organization_id = $1", "te.status = 'STOPPED'", "te.started_at < $3", "te.ended_at > $2"}
-	if input.TargetUserID != nil {
-		arguments = append(arguments, *input.TargetUserID)
-		filters = append(filters, fmt.Sprintf("te.user_id = $%d", len(arguments)))
+	if len(input.TargetUserIDs) > 0 {
+		arguments = append(arguments, input.TargetUserIDs)
+		filters = append(filters, fmt.Sprintf("te.user_id = ANY($%d)", len(arguments)))
 	}
-	if input.ProjectID != nil {
-		arguments = append(arguments, *input.ProjectID)
-		filters = append(filters, fmt.Sprintf("te.project_id = $%d", len(arguments)))
+	if len(input.ProjectIDs) > 0 {
+		arguments = append(arguments, input.ProjectIDs)
+		filters = append(filters, fmt.Sprintf("te.project_id = ANY($%d)", len(arguments)))
 	}
 	if len(input.TicketIDs) > 0 {
 		arguments = append(arguments, input.TicketIDs)
@@ -623,18 +634,6 @@ func parseFilterIDs(writer http.ResponseWriter, raw []string, name string) ([]uu
 		}
 	}
 	return result, true
-}
-
-func optionalUUID(writer http.ResponseWriter, value, name string) (*uuid.UUID, bool) {
-	if value == "" {
-		return nil, true
-	}
-	parsed, err := uuid.Parse(value)
-	if err != nil || parsed == uuid.Nil {
-		respondError(writer, http.StatusBadRequest, "VALIDATION_ERROR", fmt.Sprintf("A valid %s identifier is required.", name))
-		return nil, false
-	}
-	return &parsed, true
 }
 
 func pagination(writer http.ResponseWriter, rawLimit, rawOffset string) (int, int, bool) {

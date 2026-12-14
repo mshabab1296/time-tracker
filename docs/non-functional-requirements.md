@@ -8,7 +8,7 @@ TimeTracker V1 shall be designed to support up to **1,000 concurrently active us
 
 ### NFR-2 API latency
 
-Under expected load, normal API requests shall complete within **300 ms at the 95th percentile (p95)**. This target excludes CSV download generation.
+Under expected load, normal API requests shall complete within **300 ms at the 95th percentile (p95)**. This target excludes report export generation.
 
 ### NFR-3 Load validation
 
@@ -16,11 +16,11 @@ The initial-capacity and API-latency targets shall be verified with repeatable l
 
 ### NFR-4 Report and export limits
 
-Paginated API endpoints shall enforce a maximum page size of **100 records**. A report or CSV export request shall process no more than **10,000 time entries**.
+Paginated API endpoints shall enforce a maximum page size of **100 records**. A report or export request shall process no more than **10,000 time entries**.
 
-Summary grouping shall process at most **10,000 distinct groups** and **1,000,000 grouped contributions**, walking tag × ticket combinations incrementally rather than allocating the full Cartesian product. Exceeding either limit shall return HTTP 422 `REPORT_COMPLEXITY_EXCEEDED`, with guidance to narrow the range, filters, or groupings. Results shall never be silently truncated and failed exports shall not return partial CSV.
+Summary grouping shall process at most **10,000 distinct groups** and **1,000,000 grouped contributions**, walking tag × ticket combinations incrementally rather than allocating the full Cartesian product. Exceeding either limit shall return HTTP 422 `REPORT_COMPLEXITY_EXCEEDED`, with guidance to narrow the range, filters, or groupings. Results shall never be silently truncated and failed exports shall not return partial files.
 
-V1 reports shall render directly in the UI with pagination. Clicking Download shall generate and return the CSV immediately. V1 shall not use asynchronous export jobs, SSE export progress, or server/S3-persisted generated files. V1 does not set a separate CSV-download latency target.
+V1 reports shall render directly in the UI with pagination. Clicking a download format shall generate and return the complete filtered report immediately as Excel, CSV, PDF, or JSON. V1 shall not use asynchronous export jobs, SSE export progress, or server/S3-persisted generated files. V1 does not set a separate export latency target.
 
 ## 2. Availability and Reliability
 

@@ -3,6 +3,7 @@ import { api } from '../../api/client'
 import { IconButton } from '../../components/ui/IconButton'
 import type { Ticket, TicketPage } from '../../types/domain'
 import { useWorkspace } from '../dashboard/WorkspaceContext'
+import { EditTicketModal } from './EditTicketModal'
 
 export function TicketsPage() {
   const { organizationID, isAdmin, setMessage } = useWorkspace()
@@ -12,7 +13,9 @@ export function TicketsPage() {
   const [reference, setReference] = useState('')
   const [title, setTitle] = useState('')
   const [editing, setEditing] = useState<Ticket | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [editReference, setEditReference] = useState('')
+  const [editTitle, setEditTitle] = useState('')
+  const [busy, setBusy] = useState<'create' | 'edit' | null>(null)
 
   const load = useCallback(async () => {
     if (!organizationID) return
@@ -26,24 +29,40 @@ export function TicketsPage() {
     void load()
   }, [load])
 
-  async function save(event: FormEvent) {
+  async function create(event: FormEvent) {
     event.preventDefault()
-    if (!organizationID) return
-    setBusy(true)
-    const path = `/organizations/${organizationID}/tickets${editing ? `/${editing.id}` : ''}`
-    const result = await api<Ticket>(path, {
-      method: editing ? 'PATCH' : 'POST',
+    if (!organizationID || busy) return
+    setBusy('create')
+    const result = await api<Ticket>(`/organizations/${organizationID}/tickets`, {
+      method: 'POST',
       body: JSON.stringify({ reference: reference.trim(), title: title.trim() }),
     })
-    setBusy(false)
+    setBusy(null)
+    if (result.error) {
+      setMessage(result.error.message, 'error')
+      return
+    }
+    setReference('')
+    setTitle('')
+    setMessage('Ticket added.')
+    void load()
+  }
+
+  async function update(event: FormEvent) {
+    event.preventDefault()
+    if (!organizationID || !editing || busy) return
+    setBusy('edit')
+    const result = await api<Ticket>(`/organizations/${organizationID}/tickets/${editing.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ reference: editReference.trim(), title: editTitle.trim() }),
+    })
+    setBusy(null)
     if (result.error) {
       setMessage(result.error.message, 'error')
       return
     }
     setEditing(null)
-    setReference('')
-    setTitle('')
-    setMessage(editing ? 'Ticket updated.' : 'Ticket added.')
+    setMessage('Ticket updated.')
     void load()
   }
 
@@ -72,7 +91,7 @@ export function TicketsPage() {
         <span className="count-chip">{page?.total ?? 0}</span>
       </div>
       {isAdmin && (
-        <form className="ticket-form" onSubmit={(event) => void save(event)}>
+        <form className="ticket-form" onSubmit={(event) => void create(event)}>
           <label>
             Reference
             <input
@@ -93,22 +112,12 @@ export function TicketsPage() {
               required
             />
           </label>
-          <button disabled={busy || !reference.trim() || !title.trim()}>
-            {editing ? 'Save' : 'Add'}
+          <button
+            disabled={Boolean(busy) || !reference.trim() || !title.trim()}
+            aria-busy={busy === 'create'}
+          >
+            Add
           </button>
-          {editing && (
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => {
-                setEditing(null)
-                setReference('')
-                setTitle('')
-              }}
-            >
-              Cancel
-            </button>
-          )}
         </form>
       )}
       <label className="ticket-search">
@@ -136,8 +145,8 @@ export function TicketsPage() {
                   icon="✎"
                   onClick={() => {
                     setEditing(ticket)
-                    setReference(ticket.reference)
-                    setTitle(ticket.title)
+                    setEditReference(ticket.reference)
+                    setEditTitle(ticket.title)
                   }}
                 />
                 <IconButton
@@ -171,6 +180,19 @@ export function TicketsPage() {
             Next
           </button>
         </div>
+      )}
+      {editing && (
+        <EditTicketModal
+          reference={editReference}
+          title={editTitle}
+          onReferenceChange={setEditReference}
+          onTitleChange={setEditTitle}
+          onClose={() => {
+            if (busy !== 'edit') setEditing(null)
+          }}
+          onSubmit={(event) => void update(event)}
+          busy={busy === 'edit'}
+        />
       )}
     </div>
   )

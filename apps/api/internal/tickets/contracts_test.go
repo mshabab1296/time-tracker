@@ -102,6 +102,8 @@ func assertIntegrationContract(t *testing.T, action http.HandlerFunc, method str
 		path = "/api/v1/reports/entries"
 	case "Summary":
 		path = "/api/v1/reports/summary"
+	case "Export":
+		path = "/api/v1/reports/export"
 	case "Start", "Stop", "Pause", "Resume":
 		path = "/api/v1/timer/" + strings.ToLower(name)
 	case "Active", "UpdateActive":

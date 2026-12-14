@@ -10,6 +10,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { EntryDetailDialog } from '../entries/EntryDetailDialog'
 import { useEntryDetail } from '../entries/useEntryDetail'
 import { TicketPicker } from '../tickets/TicketPicker'
+import { EntryActionsMenu } from '../../components/ui/EntryActionsMenu'
 
 export function TrackerPage() {
   const {
@@ -30,6 +31,7 @@ export function TrackerPage() {
     projects,
     tags,
     timerTags,
+    setTimerTags,
     timerTicketIDs,
     setTimerTicketIDs,
     toggleTag,
@@ -60,9 +62,10 @@ export function TrackerPage() {
     setManualMode,
     manualEndedAt,
     setManualEndedAt,
-    manualDurationMinutes,
-    setManualDurationMinutes,
+    manualDuration,
+    setManualDuration,
     manualTags,
+    setManualTags,
     manualTicketIDs,
     setManualTicketIDs,
     toggleManualTag,
@@ -107,6 +110,7 @@ export function TrackerPage() {
                   aria-label="Pause timer"
                   title="Pause timer"
                   onClick={() => void timerAction('pause')}
+                  aria-busy={busy}
                   disabled={busy}
                 >
                   <TimerControlIcon name="pause" />
@@ -117,6 +121,7 @@ export function TrackerPage() {
                   aria-label="Resume timer"
                   title="Resume timer"
                   onClick={() => void timerAction('resume')}
+                  aria-busy={busy}
                   disabled={busy}
                 >
                   <TimerControlIcon name="play" />
@@ -129,6 +134,7 @@ export function TrackerPage() {
                 aria-label="Stop timer"
                 title="Stop timer"
                 onClick={() => void timerAction('stop')}
+                aria-busy={busy}
                 disabled={busy}
               >
                 <TimerControlIcon name="stop" />
@@ -225,6 +231,7 @@ export function TrackerPage() {
                   tags={tags}
                   selectedIds={timerTags}
                   onToggle={toggleTag}
+                  onBulkChange={setTimerTags}
                   showRecentByDefault
                   disabled={busy}
                 />
@@ -234,6 +241,7 @@ export function TrackerPage() {
                   type="button"
                   className="secondary"
                   onClick={() => void saveTimer()}
+                  aria-busy={busy}
                   disabled={busy || !timerProject || !timerDescription.trim()}
                 >
                   Save changes
@@ -242,6 +250,7 @@ export function TrackerPage() {
                 <button
                   type="button"
                   onClick={() => void startTimer()}
+                  aria-busy={busy}
                   disabled={busy || !timerProject || !timerDescription.trim()}
                 >
                   Start
@@ -354,18 +363,13 @@ export function TrackerPage() {
                 </div>
                 <span className="row-actions">
                   <strong>{hoursMinutes(entry.durationSeconds)}</strong>
-                  <IconButton
-                    label={`View ${entry.description}`}
-                    icon="◉"
-                    onClick={() => void detail.openEntryDetail(entry.id, 'view')}
+                  <EntryActionsMenu
+                    description={entry.description}
+                    onView={() => void detail.openEntryDetail(entry.id, 'view')}
+                    onEdit={
+                      readOnly ? undefined : () => void detail.openEntryDetail(entry.id, 'edit')
+                    }
                   />
-                  {!readOnly && (
-                    <IconButton
-                      label={`Edit ${entry.description}`}
-                      icon="✎"
-                      onClick={() => void detail.openEntryDetail(entry.id, 'edit')}
-                    />
-                  )}
                 </span>
               </div>
             ))}
@@ -471,13 +475,13 @@ export function TrackerPage() {
               </label>
             ) : (
               <label>
-                Duration (minutes)
+                Duration
                 <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={manualDurationMinutes}
-                  onChange={(event) => setManualDurationMinutes(event.target.value)}
+                  type="text"
+                  inputMode="text"
+                  placeholder="1h 10m"
+                  value={manualDuration}
+                  onChange={(event) => setManualDuration(event.target.value)}
                   required
                 />
               </label>
@@ -488,6 +492,7 @@ export function TrackerPage() {
                 tags={tags}
                 selectedIds={manualTags}
                 onToggle={toggleManualTag}
+                onBulkChange={setManualTags}
                 showRecentByDefault
               />
             </fieldset>
@@ -495,7 +500,11 @@ export function TrackerPage() {
               <button type="button" className="secondary" onClick={() => setManualFormOpen(false)}>
                 Cancel
               </button>
-              <button type="submit" disabled={busy || !manualProject || !manualDescription.trim()}>
+              <button
+                type="submit"
+                aria-busy={busy}
+                disabled={busy || !manualProject || !manualDescription.trim()}
+              >
                 Add entry
               </button>
             </ModalFooter>

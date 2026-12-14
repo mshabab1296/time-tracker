@@ -1,11 +1,21 @@
 package reporting
 
 import (
+	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 )
+
+func TestReportFilterIDsAcceptRepeatedAndCommaSeparatedValues(t *testing.T) {
+	first, second := uuid.New(), uuid.New()
+	response := httptest.NewRecorder()
+	ids, ok := parseFilterIDs(response, []string{first.String(), second.String() + "," + first.String()}, "Project")
+	if !ok || len(ids) != 2 || ids[0] != first || ids[1] != second {
+		t.Fatalf("parseFilterIDs() = %v, %v; want two distinct identifiers", ids, ok)
+	}
+}
 
 func TestIntervalDurationClipsToReportRange(t *testing.T) {
 	reportStart := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)

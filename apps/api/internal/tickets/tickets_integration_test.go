@@ -292,6 +292,14 @@ func TestMultiTicketEntriesReportsAndDeletion(t *testing.T) {
 			t.Fatalf("report totals=%+v", result)
 		}
 	}
+	filtered := decodeData[struct {
+		Total int
+	}](t, f.call(t, reports.Entries, 0, "GET", reportURL+
+		"&timezone=organization&userId="+uuid.NewString()+"&userId="+f.users[1].String()+
+		"&projectId="+uuid.NewString()+"&projectId="+f.project.String(), nil, nil, 200))
+	if filtered.Total != 2 {
+		t.Fatalf("multi-member and multi-project report total=%d, want 2", filtered.Total)
+	}
 	summary := decodeData[struct {
 		Items                []struct{ DurationSeconds int64 }
 		Total                int
@@ -305,8 +313,10 @@ func TestMultiTicketEntriesReportsAndDeletion(t *testing.T) {
 			t.Fatalf("summary row=%+v", item)
 		}
 	}
-	f.call(t, reports.Entries, 1, "GET", reportURL+"&scope=organization", nil, nil, 403)
-	f.call(t, reports.Entries, 0, "GET", reportURL+"&scope=organization", nil, nil, 200)
+	f.call(t, reports.Entries, 1, "GET", reportURL+"&timezone=organization&userId="+f.users[0].String(), nil, nil, 403)
+	f.call(t, reports.Entries, 1, "GET", reportURL+"&timezone=organization", nil, nil, 200)
+	f.call(t, reports.Entries, 0, "GET", reportURL+"&timezone=user", nil, nil, 200)
+	f.call(t, reports.Entries, 0, "GET", reportURL+"&scope=organization", nil, nil, 400)
 	for _, format := range []string{"detailed", "summary"} {
 		recorder := f.call(t, reports.Export, 1, "GET", reportURL+"&format="+format+"&groupBy=ticket", nil, nil, 200)
 		records, err := csv.NewReader(strings.NewReader(recorder.Body.String())).ReadAll()
@@ -328,6 +338,34 @@ func TestMultiTicketEntriesReportsAndDeletion(t *testing.T) {
 			}
 		}
 	}
+	for _, grouped := range []bool{false, true} {
+		suffix := ""
+		if grouped {
+			suffix = "&groupBy=ticket"
+		}
+		for _, format := range []string{"excel", "csv", "pdf", "json"} {
+			recorder := f.call(t, reports.Export, 1, "GET", reportURL+"&format="+format+suffix, nil, nil, 200)
+			if recorder.Header().Get("Content-Disposition") == "" || recorder.Body.Len() == 0 {
+				t.Fatalf("%s export missing content or filename", format)
+			}
+			if format == "json" {
+				var result struct {
+					View  string            `json:"view"`
+					Items []json.RawMessage `json:"items"`
+				}
+				if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
+					t.Fatal(err)
+				}
+				wantView, wantItems := "detailed", 2
+				if grouped {
+					wantView, wantItems = "summary", 3
+				}
+				if result.View != wantView || len(result.Items) != wantItems {
+					t.Fatalf("%s grouped=%v export=%+v", format, grouped, result)
+				}
+			}
+		}
+	}
 	update := map[string]any{"projectId": f.project, "description": "Reclassified", "tagIds": []string{}, "ticketIds": []uuid.UUID{second}}
 	f.call(t, entries.UpdateCompleted, 1, "PATCH", entryURL, update, entryPaths, 200)
 	f.call(t, ticketHandler.Delete, 0, "DELETE", "/tickets", nil, f.paths(first), 200)
@@ -337,6 +375,40 @@ func TestMultiTicketEntriesReportsAndDeletion(t *testing.T) {
 	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM time_entry_tickets WHERE time_entry_id=$1`, created.ID).Scan(&links); err != nil || links != 0 {
 		t.Fatalf("link cleanup=%d %v", links, err)
 	}
+}
+
+func TestReportTimezoneDoesNotChangeMemberAccess(t *testing.T) {
+	f := setup(t)
+	f.exec(t, `UPDATE users SET timezone='Asia/Kolkata' WHERE id=$1`, f.users[0])
+	entries := timetracking.Handler{Database: f.pool}
+	reports := reporting.Handler{Database: f.pool}
+	start := time.Date(2026, 1, 1, 20, 0, 0, 0, time.UTC)
+	for _, actor := range []int{0, 1} {
+		body := map[string]any{
+			"organizationId": f.org, "projectId": f.project,
+			"description": "Boundary work", "tagIds": []string{}, "ticketIds": []string{},
+			"startedAt": start, "endedAt": start.Add(time.Hour),
+		}
+		f.call(t, entries.CreateManual, actor, "POST", "/manual", body, nil, 201)
+	}
+	base := "/reports?organizationId=" + f.org.String() + "&startDate=2026-01-02&endDate=2026-01-02"
+	readTotal := func(actor int, suffix string) int {
+		result := decodeData[struct{ Total int }](t, f.call(t, reports.Entries, actor, "GET", base+suffix, nil, nil, 200))
+		return result.Total
+	}
+	if got := readTotal(0, "&timezone=user&userId="+f.users[1].String()); got != 1 {
+		t.Fatalf("selected member in viewer timezone: total=%d, want 1", got)
+	}
+	if got := readTotal(0, "&timezone=user"); got != 2 {
+		t.Fatalf("all members in viewer timezone: total=%d, want 2", got)
+	}
+	if got := readTotal(0, "&timezone=organization&userId="+f.users[1].String()); got != 0 {
+		t.Fatalf("selected member in organization timezone: total=%d, want 0", got)
+	}
+	if got := readTotal(1, "&timezone=user&groupBy=member"); got != 0 {
+		t.Fatalf("member's own entries in UTC: total=%d, want 0", got)
+	}
+	f.call(t, reports.Entries, 1, "GET", base+"&timezone=user&userId="+f.users[0].String(), nil, nil, 403)
 }
 
 func TestActiveTimerMultipleTicketsAndRefresh(t *testing.T) {

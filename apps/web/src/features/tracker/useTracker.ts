@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { api } from '../../api/client'
 import type { ActiveTimer, CompletedEntry, TodayEntry, WeekSummary } from '../../types/domain'
-import { dateInTimezone, duration, localDateTimeInput } from '../../utils/time'
+import {
+  dateInTimezone,
+  duration,
+  localDateTimeInput,
+  parseDurationMinutes,
+} from '../../utils/time'
 import { useWorkspace } from '../dashboard/WorkspaceContext'
 
 export function useTracker() {
@@ -70,7 +75,7 @@ export function useTracker() {
 
   const [manualMode, setManualMode] = useState<'end' | 'duration'>('end')
 
-  const [manualDurationMinutes, setManualDurationMinutes] = useState('60')
+  const [manualDuration, setManualDuration] = useState('')
 
   const [timerAt, setTimerAt] = useState(Date.now())
 
@@ -244,6 +249,11 @@ export function useTracker() {
   async function createManualEntry(event: FormEvent) {
     event.preventDefault()
     if (readOnly || !organizationID || !manualProject || !manualDescription.trim()) return
+    const durationMinutes = manualMode === 'duration' ? parseDurationMinutes(manualDuration) : null
+    if (manualMode === 'duration' && durationMinutes === null) {
+      setMessage('Enter a positive duration, for example 1h 10m.', 'error')
+      return
+    }
     const startedAt = new Date(manualStartedAt)
     const body =
       manualMode === 'end'
@@ -263,7 +273,7 @@ export function useTracker() {
             tagIds: manualTags,
             ticketIds: manualTicketIDs,
             startedAt: startedAt.toISOString(),
-            durationMinutes: Number(manualDurationMinutes),
+            durationMinutes,
           }
     setBusy(true)
     const result = await api<CompletedEntry>('/time-entries/manual', {
@@ -352,6 +362,7 @@ export function useTracker() {
     projects,
     tags,
     timerTags,
+    setTimerTags,
     timerTicketIDs,
     setTimerTicketIDs,
     toggleTag,
@@ -382,9 +393,10 @@ export function useTracker() {
     setManualMode,
     manualEndedAt,
     setManualEndedAt,
-    manualDurationMinutes,
-    setManualDurationMinutes,
+    manualDuration,
+    setManualDuration,
     manualTags,
+    setManualTags,
     manualTicketIDs,
     setManualTicketIDs,
     toggleManualTag,

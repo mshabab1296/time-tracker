@@ -69,7 +69,9 @@ export function LoginPage({
           onChange={setPassword}
           autoComplete="current-password"
         />
-        <button disabled={busy}>{busy ? 'Working…' : 'Log in'}</button>
+        <button disabled={busy} aria-busy={busy}>
+          {busy ? 'Working…' : 'Log in'}
+        </button>
       </form>
       <div className="links">
         <Link to={authPath('register', invitationToken)}>Create an account</Link>

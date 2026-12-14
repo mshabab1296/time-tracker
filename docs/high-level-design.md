@@ -19,7 +19,7 @@ PostgreSQL
 
 The frontend shall be a separate React and TypeScript application. It shall communicate with the backend only through the versioned `/api/v1` interface.
 
-The frontend is responsible for user-facing workflows, including authentication screens, organization selection, timer controls, ticket search and management, time-entry management, reports, and CSV download. Ticket pickers shall query the API for a small result set rather than load the entire organization catalog.
+The frontend is responsible for user-facing workflows, including authentication screens, organization selection, timer controls, ticket search and management, time-entry management, reports, and report downloads. Ticket pickers shall query the API for a small result set rather than load the entire organization catalog.
 
 ## 3. Backend
 

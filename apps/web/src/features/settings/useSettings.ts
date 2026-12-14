@@ -17,6 +17,7 @@ export function useSettings() {
     setMessage,
   } = useWorkspace()
   const [profileName, setProfileName] = useState(user.name)
+  const [profileTimezone, setProfileTimezone] = useState(user.timezone)
 
   const [organizationName, setOrganizationName] = useState('')
 
@@ -28,7 +29,7 @@ export function useSettings() {
     event.preventDefault()
     const result = await api<User>('/profile', {
       method: 'PATCH',
-      body: JSON.stringify({ name: profileName }),
+      body: JSON.stringify({ name: profileName, timezone: profileTimezone }),
     })
     if (result.error) setMessage(result.error.message, 'error')
     else {
@@ -79,6 +80,8 @@ export function useSettings() {
     saveProfile,
     profileName,
     setProfileName,
+    profileTimezone,
+    setProfileTimezone,
     user,
     isAdmin,
     saveOrganization,

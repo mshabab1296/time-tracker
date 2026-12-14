@@ -54,9 +54,17 @@ export function TicketPicker({ organizationID, value, onChange, disabled }: Prop
     <MultiSelect
       label="Tickets"
       selected={value.map((id) => ({ id, label: selected[id]?.reference ?? 'Selected ticket' }))}
-      options={options
-        .filter((ticket) => !value.includes(ticket.id))
-        .map((ticket) => ({ id: ticket.id, label: ticket.reference, description: ticket.title }))}
+      options={[
+        ...value
+          .map((id) => selected[id])
+          .filter((ticket): ticket is Ticket => Boolean(ticket))
+          .filter((ticket) =>
+            `${ticket.reference} ${ticket.title}`
+              .toLocaleLowerCase()
+              .includes(query.toLocaleLowerCase()),
+          ),
+        ...options.filter((ticket) => !value.includes(ticket.id)),
+      ].map((ticket) => ({ id: ticket.id, label: ticket.reference }))}
       query={query}
       open={open}
       onQueryChange={setQuery}
@@ -67,10 +75,21 @@ export function TicketPicker({ organizationID, value, onChange, disabled }: Prop
         if (ticket) setSelected((current) => ({ ...current, [id]: ticket }))
       }}
       onRemove={(id) => onChange(value.filter((item) => item !== id))}
+      onSelectAll={(ids) => {
+        onChange([...new Set([...value, ...ids])])
+        setSelected((current) => ({
+          ...current,
+          ...Object.fromEntries(
+            options
+              .filter((ticket) => ids.includes(ticket.id))
+              .map((ticket) => [ticket.id, ticket]),
+          ),
+        }))
+      }}
+      onDeselectAll={() => onChange([])}
       placeholder={value.length ? 'Add ticket…' : 'Search tickets…'}
       emptyMessage="No matching tickets"
       disabled={disabled}
-      closeOnSelect
       showEmptyOnOpen
     />
   )

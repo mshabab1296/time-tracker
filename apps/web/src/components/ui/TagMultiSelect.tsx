@@ -6,12 +6,14 @@ export function TagMultiSelect({
   tags,
   selectedIds,
   onToggle,
+  onBulkChange,
   showRecentByDefault = false,
   disabled = false,
 }: {
   tags: Tag[]
   selectedIds: string[]
   onToggle: (id: string) => void
+  onBulkChange: (ids: string[]) => void
   showRecentByDefault?: boolean
   disabled?: boolean
 }) {
@@ -23,17 +25,23 @@ export function TagMultiSelect({
     .map((tag) => ({ id: tag.id, label: tag.name }))
   const available = tags.filter((tag) => !selectedIds.includes(tag.id))
   const options = query.trim()
-    ? available.filter((tag) =>
-        tag.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
-      )
+    ? tags.filter((tag) => tag.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
     : showRecentByDefault
-      ? [...available]
-          .sort(
-            (a, b) =>
-              (b.createdAt ?? '').localeCompare(a.createdAt ?? '') || a.name.localeCompare(b.name),
-          )
-          .slice(0, 5)
-      : []
+      ? [
+          ...selectedIds
+            .map((id) => tags.find((tag) => tag.id === id))
+            .filter((tag): tag is Tag => Boolean(tag)),
+          ...[...available]
+            .sort(
+              (a, b) =>
+                (b.createdAt ?? '').localeCompare(a.createdAt ?? '') ||
+                a.name.localeCompare(b.name),
+            )
+            .slice(0, 5),
+        ]
+      : selectedIds
+          .map((id) => tags.find((tag) => tag.id === id))
+          .filter((tag): tag is Tag => Boolean(tag))
 
   return (
     <MultiSelect
@@ -46,6 +54,8 @@ export function TagMultiSelect({
       onOpenChange={setOpen}
       onSelect={onToggle}
       onRemove={onToggle}
+      onSelectAll={(ids) => onBulkChange([...new Set([...selectedIds, ...ids])])}
+      onDeselectAll={() => onBulkChange([])}
       placeholder={selected.length ? 'Add tag…' : 'Search tags…'}
       emptyMessage="No matching tags"
       disabled={disabled}

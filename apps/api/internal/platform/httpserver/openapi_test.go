@@ -65,6 +65,13 @@ func TestOpenAPIResponseSchemasAreTyped(t *testing.T) {
 					continue
 				}
 				schema := media["schema"].(map[string]any)
+				if path == "/api/v1/reports/export" {
+					properties, ok := schema["properties"].(map[string]any)
+					if !ok || properties["items"] == nil || properties["view"] == nil {
+						t.Fatalf("%s %s missing typed export content", method, path)
+					}
+					continue
+				}
 				properties, ok := schema["properties"].(map[string]any)
 				if !ok {
 					t.Fatalf("%s %s missing typed envelope", method, path)

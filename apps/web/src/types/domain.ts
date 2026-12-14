@@ -93,7 +93,6 @@ export type ReportPage = {
   limit: number
   offset: number
   timezone: string
-  scope: 'personal' | 'organization'
   startDate: string
   endDate: string
 }
@@ -109,11 +108,23 @@ export type SummaryPage = {
   limit: number
   offset: number
   timezone: string
-  scope: 'personal' | 'organization'
   startDate: string
   endDate: string
   groupBy: SummaryValue['dimension'][]
   dateGrouping: 'day' | 'week' | 'month'
+}
+export type AnalyticsGroup = { key: string; label: string; durationSeconds: number }
+export type ReportAnalytics = {
+  totalDurationSeconds: number
+  timezone: string
+  startDate: string
+  endDate: string
+  dateGrouping: 'day' | 'week' | 'month'
+  dates: AnalyticsGroup[]
+  projects: AnalyticsGroup[]
+  members: AnalyticsGroup[]
+  tickets: AnalyticsGroup[]
+  tags: AnalyticsGroup[]
 }
 export type WeekSummary = { weekStart: string; days: { date: string; durationSeconds: number }[] }
 export type Page =

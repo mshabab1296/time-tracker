@@ -1,0 +1,190 @@
+package imports
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/fortune-tech/time-tracker/apps/api/internal/auth"
+	"github.com/fortune-tech/time-tracker/apps/api/internal/reporting"
+	"github.com/fortune-tech/time-tracker/apps/api/internal/timetracking"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func TestQuidloImportPreviewReportsAndRemoval(t *testing.T) {
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("DATABASE_URL is not configured")
+	}
+	pool, err := pgxpool.New(context.Background(), databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	organizationID, userID, projectID, sessionID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	defer func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM timesheet_imports WHERE organization_id = $1`, organizationID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM sessions WHERE user_id = $1`, userID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM projects WHERE organization_id = $1`, organizationID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM memberships WHERE organization_id = $1`, organizationID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = $1`, organizationID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID)
+	}()
+	rawSession, csrf := "import-session-"+userID.String(), "import-csrf-"+userID.String()
+	statements := []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO users (id, email, password_hash, name, timezone, email_verified_at) VALUES ($1, $2, 'unused', 'Import tester', 'UTC', now())`, []any{userID, "import-" + userID.String() + "@example.com"}},
+		{`INSERT INTO organizations (id, name, timezone) VALUES ($1, 'Import test', 'UTC')`, []any{organizationID}},
+		{`INSERT INTO memberships (id, organization_id, user_id, role) VALUES ($1,$2,$3,'ADMIN')`, []any{uuid.New(), organizationID, userID}},
+		{`INSERT INTO projects (id, organization_id, name) VALUES ($1,$2,'Mapped project')`, []any{projectID, organizationID}},
+		{`INSERT INTO sessions (id, user_id, token_hash, csrf_token_hash, expires_at) VALUES ($1,$2,$3,$4,$5)`, []any{sessionID, userID, auth.HashActionToken(rawSession), auth.HashActionToken(csrf), time.Now().Add(time.Hour)}},
+	}
+	for _, statement := range statements {
+		if _, err := pool.Exec(context.Background(), statement.sql, statement.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	header := []string{"month", "date", "person", "duration", "tasks", "project", "tags"}
+	var sheet strings.Builder
+	sheet.WriteString(`<worksheet><sheetData><row r="1">`)
+	for i, name := range header {
+		sheet.WriteString(`<c r="` + string(rune('A'+i)) + `1" t="inlineStr"><is><t>` + name + `</t></is></c>`)
+	}
+	sheet.WriteString(`</row><row r="2"><c r="A2" t="inlineStr"><is><t>whole period</t></is></c><c r="D2"><v>1.93</v></c></row>`)
+	sheet.WriteString(`<row r="3"><c r="B3" t="inlineStr"><is><t>2026-12-01</t></is></c><c r="C3" t="inlineStr"><is><t>Source person</t></is></c><c r="D3"><v>1.93</v></c><c r="E3" t="inlineStr"><is><t>Investigating</t></is></c><c r="F3" t="inlineStr"><is><t>Source project</t></is></c></row></sheetData></worksheet>`)
+	file := workbook(t, sheet.String())
+	mappingJSON, _ := json.Marshal(mapping{People: map[string]string{"Source person": userID.String()}, Projects: map[string]string{"Source project": projectID.String()}})
+	duplicates := ""
+	call := func(action func(http.ResponseWriter, *http.Request), method, path string, multipartFile bool) *httptest.ResponseRecorder {
+		t.Helper()
+		var body bytes.Buffer
+		var contentType string
+		if multipartFile {
+			writer := multipart.NewWriter(&body)
+			part, err := writer.CreateFormFile("file", "sample.xlsx")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := part.Write(file); err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.WriteField("mapping", string(mappingJSON)); err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.WriteField("duplicates", duplicates); err != nil {
+				t.Fatal(err)
+			}
+			contentType = writer.FormDataContentType()
+			if err := writer.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		request := httptest.NewRequest(method, path, &body)
+		request.AddCookie(&http.Cookie{Name: "timetracker_session", Value: rawSession})
+		if method != http.MethodGet {
+			request.Header.Set("X-CSRF-Token", csrf)
+		}
+		if contentType != "" {
+			request.Header.Set("Content-Type", contentType)
+		}
+		request.SetPathValue("organizationID", organizationID.String())
+		recorder := httptest.NewRecorder()
+		action(recorder, request)
+		return recorder
+	}
+	importer := Handler{Database: pool}
+	base := "/api/v1/organizations/" + organizationID.String() + "/timesheet-imports"
+	preview := call(importer.Preview, http.MethodPost, base+"/preview", true)
+	if preview.Code != 200 || !bytes.Contains(preview.Body.Bytes(), []byte(`"rowCount":1`)) {
+		t.Fatalf("preview %d %s", preview.Code, preview.Body.String())
+	}
+	created := call(importer.Commit, http.MethodPost, base, true)
+	if created.Code != 201 {
+		t.Fatalf("import %d %s", created.Code, created.Body.String())
+	}
+	if duplicate := call(importer.Commit, http.MethodPost, base, true); duplicate.Code != 409 {
+		t.Fatalf("duplicate %d %s", duplicate.Code, duplicate.Body.String())
+	}
+	// The same work in a different file must not be stored twice. A repeated row
+	// beyond the stored count is new work.
+	original := file
+	row3 := sheet.String()[strings.Index(sheet.String(), `<row r="3">`):strings.Index(sheet.String(), `</sheetData>`)]
+	file = workbook(t, strings.Replace(sheet.String(), `<worksheet>`, `<worksheet><!-- exported again -->`, 1))
+	if again := call(importer.Commit, http.MethodPost, base, true); again.Code != 409 || !strings.Contains(again.Body.String(), "IMPORT_ALREADY_EXISTS") {
+		t.Fatalf("re-exported workbook %d %s", again.Code, again.Body.String())
+	}
+	file = workbook(t, strings.Replace(sheet.String(), `</sheetData>`, strings.ReplaceAll(row3, `3"`, `4"`)+`</sheetData>`, 1))
+	if overlap := call(importer.Commit, http.MethodPost, base, true); overlap.Code != 409 || !strings.Contains(overlap.Body.String(), "DUPLICATE_ENTRIES") || !strings.Contains(overlap.Body.String(), "1 of 2 entries") {
+		t.Fatalf("overlapping workbook %d %s", overlap.Code, overlap.Body.String())
+	}
+	duplicates = "skip"
+	extra := call(importer.Commit, http.MethodPost, base, true)
+	if extra.Code != 201 || !strings.Contains(extra.Body.String(), `"rowCount":1`) || !strings.Contains(extra.Body.String(), `"skippedCount":1`) {
+		t.Fatalf("skip duplicates %d %s", extra.Code, extra.Body.String())
+	}
+	if _, err := pool.Exec(context.Background(), `DELETE FROM timesheet_imports WHERE organization_id = $1 AND id <> (SELECT id FROM timesheet_imports WHERE organization_id = $1 ORDER BY created_at LIMIT 1)`, organizationID); err != nil {
+		t.Fatal(err)
+	}
+	file, duplicates = original, ""
+	var createdBody struct {
+		Data struct {
+			ID uuid.UUID `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &createdBody); err != nil {
+		t.Fatal(err)
+	}
+	times := timetracking.Handler{Database: pool}
+	day := call(times.TodayEntries, http.MethodGet, "/api/v1/time-entries/today?organizationId="+organizationID.String()+"&date=2026-12-01", false)
+	if day.Code != 200 || !bytes.Contains(day.Body.Bytes(), []byte(`"sourceType":"IMPORTED"`)) {
+		t.Fatalf("day %d %s", day.Code, day.Body.String())
+	}
+	listed := call(times.ListCompleted, http.MethodGet, "/api/v1/time-entries?organizationId="+organizationID.String()+"&date=2026-12-01", false)
+	if listed.Code != 200 || !bytes.Contains(listed.Body.Bytes(), []byte(`"total":1`)) {
+		t.Fatalf("entries %d %s", listed.Code, listed.Body.String())
+	}
+	if !bytes.Contains(listed.Body.Bytes(), []byte(`"startedAt":null`)) || !bytes.Contains(listed.Body.Bytes(), []byte(`"entryDate":"2026-12-01"`)) {
+		t.Fatalf("import must be date only: %s", listed.Body.String())
+	}
+	week := call(times.WeekSummary, http.MethodGet, "/api/v1/time-entries/week-summary?organizationId="+organizationID.String()+"&date=2026-12-01", false)
+	if week.Code != 200 || !bytes.Contains(week.Body.Bytes(), []byte(`"durationSeconds":6960`)) {
+		t.Fatalf("week %d %s", week.Code, week.Body.String())
+	}
+	report := reporting.Handler{Database: pool}
+	detailed := call(report.Entries, http.MethodGet, "/api/v1/reports/entries?organizationId="+organizationID.String()+"&startDate=2026-12-01&endDate=2026-12-01", false)
+	if detailed.Code != 200 || !bytes.Contains(detailed.Body.Bytes(), []byte(`"startedAt":null`)) {
+		t.Fatalf("detailed report %d %s", detailed.Code, detailed.Body.String())
+	}
+	summary := call(report.Summary, http.MethodGet, "/api/v1/reports/summary?organizationId="+organizationID.String()+"&startDate=2026-12-01&endDate=2026-12-01&groupBy=date", false)
+	if summary.Code != 200 || !bytes.Contains(summary.Body.Bytes(), []byte(`"totalDurationSeconds":6960`)) {
+		t.Fatalf("summary %d %s", summary.Code, summary.Body.String())
+	}
+	store := call(report.Export, http.MethodGet, "/api/v1/reports/export?organizationId="+organizationID.String()+"&startDate=2026-12-01&endDate=2026-12-01&format=csv", false)
+	if store.Code != 200 || !bytes.Contains(store.Body.Bytes(), []byte(`Entry date,Start,End`)) || !bytes.Contains(store.Body.Bytes(), []byte(`IMPORTED,2026-12-01,,`)) {
+		t.Fatalf("csv export %d %s", store.Code, store.Body.String())
+	}
+	request := httptest.NewRequest(http.MethodDelete, base+"/"+createdBody.Data.ID.String(), nil)
+	request.AddCookie(&http.Cookie{Name: "timetracker_session", Value: rawSession})
+	request.Header.Set("X-CSRF-Token", csrf)
+	request.SetPathValue("organizationID", organizationID.String())
+	request.SetPathValue("importID", createdBody.Data.ID.String())
+	removed := httptest.NewRecorder()
+	importer.Delete(removed, request)
+	if removed.Code != 200 {
+		t.Fatalf("remove %d %s", removed.Code, removed.Body.String())
+	}
+	listed = call(times.ListCompleted, http.MethodGet, "/api/v1/time-entries?organizationId="+organizationID.String(), false)
+	if listed.Code != 200 || !bytes.Contains(listed.Body.Bytes(), []byte(`"total":0`)) {
+		t.Fatalf("entries after removal %d %s", listed.Code, listed.Body.String())
+	}
+}

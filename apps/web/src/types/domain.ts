@@ -47,15 +47,16 @@ export type CompletedEntry = {
   projectName: string
   ticketReferences: string[]
   description: string
-  startedAt: string
-  endedAt: string
+  startedAt: string | null
+  endedAt: string | null
+  entryDate?: string
   durationSeconds: number
-  sourceType: 'TIMER' | 'MANUAL'
+  sourceType: 'TIMER' | 'MANUAL' | 'IMPORTED'
   tags: string[]
 }
 export type TodayEntry = CompletedEntry & {
-  dayStartedAt: string
-  dayEndedAt: string
+  dayStartedAt: string | null
+  dayEndedAt: string | null
 }
 export type EntryTag = { id: string; name: string }
 export type EntryTicket = { id: string; reference: string; title: string }
@@ -69,9 +70,10 @@ export type CompletedEntryItem = {
   projectName: string
   tickets: EntryTicket[]
   description: string
-  sourceType: 'TIMER' | 'MANUAL'
-  startedAt: string
-  endedAt: string
+  sourceType: 'TIMER' | 'MANUAL' | 'IMPORTED'
+  entryDate?: string
+  startedAt: string | null
+  endedAt: string | null
   durationSeconds: number
   tags: EntryTag[]
 }

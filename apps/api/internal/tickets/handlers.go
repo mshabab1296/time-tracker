@@ -211,7 +211,7 @@ func (handler Handler) Delete(writer http.ResponseWriter, request *http.Request)
 	defer tx.Rollback(request.Context())
 	command, err := tx.Exec(request.Context(), `DELETE FROM tickets WHERE id = $1 AND organization_id = $2`, id, organizationID)
 	if referenced(err) {
-		errorResponse(writer, 409, "TICKET_IN_USE", "A ticket with time entries cannot be deleted.")
+		errorResponse(writer, 409, "TICKET_IN_USE", "A ticket linked to time entries or Jira cannot be deleted.")
 		return
 	}
 	if err != nil {

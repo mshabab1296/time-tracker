@@ -1604,6 +1604,19 @@ legend small {
 .icon-button:hover {
   background: var(--color-surface-hover);
 }
+.jira-copy-control {
+  display: grid;
+  gap: 0.35rem;
+}
+.jira-copy-field {
+  align-items: center;
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.jira-copy-field input {
+  min-width: 0;
+}
 .icon-button.danger {
   color: var(--color-danger-text);
 }
@@ -2025,4 +2038,44 @@ legend small {
   .active-timer-bar .timer-actions button {
     flex: 1;
   }
+}
+.import-timesheet-body {
+  display: grid;
+  gap: 1rem;
+}
+.import-timesheet-body h3 {
+  margin: 0.25rem 0 0;
+}
+.import-timesheet-mapping {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.8rem;
+}
+.import-timesheet-sample {
+  overflow-x: auto;
+}
+.import-timesheet-sample table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.import-timesheet-sample th,
+.import-timesheet-sample td {
+  padding: 0.55rem;
+  text-align: left;
+  border-bottom: 1px solid var(--color-divider);
+}
+.import-timesheet-error {
+  color: var(--color-danger-text);
+  background: var(--color-danger-background);
+  border: 1px solid var(--color-danger-border);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+}
+.import-timesheet-batch {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  border-bottom: 1px solid var(--color-divider);
+  padding: 0.65rem 0;
 }

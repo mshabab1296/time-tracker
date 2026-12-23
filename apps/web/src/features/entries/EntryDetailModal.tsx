@@ -6,7 +6,13 @@ import { ModalFooter } from '../../components/ui/ModalFooter'
 import { TagMultiSelect } from '../../components/ui/TagMultiSelect'
 import { SingleSelect } from '../../components/ui/SingleSelect'
 import type { CompletedEntryDetail, Project, Tag } from '../../types/domain'
-import { hoursMinutes, localDateTimeInput, localDateTimeSecondInput } from '../../utils/time'
+import {
+  calendarDate,
+  entryDateTime,
+  hoursMinutes,
+  localDateTimeInput,
+  localDateTimeSecondInput,
+} from '../../utils/time'
 import { TicketPicker } from '../tickets/TicketPicker'
 
 export function EntryDetailModal({
@@ -39,13 +45,17 @@ export function EntryDetailModal({
   onSaveEvents: (events: { type: string; occurredAt: string }[]) => void
   onDelete: () => void
 }) {
-  const [editing, setEditing] = useState(initialMode === 'edit')
+  const [editing, setEditing] = useState(initialMode === 'edit' && canManage)
   const [projectID, setProjectID] = useState(entry.projectId)
   const [ticketIDs, setTicketIDs] = useState<string[]>(entry.tickets.map((ticket) => ticket.id))
   const [description, setDescription] = useState(entry.description)
   const [tagIDs, setTagIDs] = useState(entry.tags.map((tag) => tag.id))
-  const [startedAt, setStartedAt] = useState(() => localDateTimeInput(new Date(entry.startedAt)))
-  const [endedAt, setEndedAt] = useState(() => localDateTimeInput(new Date(entry.endedAt)))
+  const [startedAt, setStartedAt] = useState(() =>
+    entry.startedAt ? localDateTimeInput(new Date(entry.startedAt)) : '',
+  )
+  const [endedAt, setEndedAt] = useState(() =>
+    entry.endedAt ? localDateTimeInput(new Date(entry.endedAt)) : '',
+  )
   function toggle(id: string) {
     setTagIDs((values) =>
       values.includes(id) ? values.filter((value) => value !== id) : [...values, id],
@@ -68,7 +78,13 @@ export function EntryDetailModal({
       <ModalHeader
         id="entry-detail-title"
         title={editing ? 'Edit time entry' : 'Time entry details'}
-        subtitle={entry.sourceType === 'TIMER' ? 'Timer entry' : 'Manual entry'}
+        subtitle={
+          entry.sourceType === 'TIMER'
+            ? 'Timer entry'
+            : entry.sourceType === 'IMPORTED'
+              ? 'Imported from Quidlo'
+              : 'Manual entry'
+        }
         onClose={onClose}
       />
       {editing ? (
@@ -168,14 +184,23 @@ export function EntryDetailModal({
               <dt>Duration</dt>
               <dd>{hoursMinutes(entry.durationSeconds)}</dd>
             </div>
-            <div>
-              <dt>Start</dt>
-              <dd>{new Date(entry.startedAt).toLocaleString()}</dd>
-            </div>
-            <div>
-              <dt>End</dt>
-              <dd>{new Date(entry.endedAt).toLocaleString()}</dd>
-            </div>
+            {entry.sourceType === 'IMPORTED' ? (
+              <div>
+                <dt>Date</dt>
+                <dd>{calendarDate(entry.entryDate ?? '')}</dd>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <dt>Start</dt>
+                  <dd>{entryDateTime(entry.startedAt!, entry.timezone)}</dd>
+                </div>
+                <div>
+                  <dt>End</dt>
+                  <dd>{entryDateTime(entry.endedAt!, entry.timezone)}</dd>
+                </div>
+              </>
+            )}
             <div>
               <dt>Tags</dt>
               <dd>{entry.tags.length ? entry.tags.map((tag) => tag.name).join(', ') : 'None'}</dd>
@@ -187,7 +212,7 @@ export function EntryDetailModal({
               {entry.events.map((event, index) => (
                 <div key={`${event.type}-${event.occurredAt}-${index}`}>
                   <strong>{event.type}</strong>
-                  <span>{new Date(event.occurredAt).toLocaleString()}</span>
+                  <span>{entryDateTime(event.occurredAt, entry.timezone)}</span>
                 </div>
               ))}
             </div>

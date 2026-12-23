@@ -1,5 +1,5 @@
 import { useReports } from './useReports'
-import { entryDateTime, hoursMinutes } from '../../utils/time'
+import { calendarDate, entryDateTime, hoursMinutes } from '../../utils/time'
 import { EmptyState } from '../../components/ui/EmptyState'
 import type { SummaryValue } from '../../types/domain'
 import { TicketPicker } from '../tickets/TicketPicker'
@@ -277,7 +277,7 @@ export function ReportsPage() {
                       <th scope="col">Member</th>
                       <th scope="col">Project</th>
                       <th scope="col">Tickets / tags</th>
-                      <th scope="col">Start</th>
+                      <th scope="col">Date / start</th>
                       <th scope="col">End</th>
                       <th scope="col">Duration</th>
                     </tr>
@@ -287,7 +287,13 @@ export function ReportsPage() {
                       <tr key={entry.id}>
                         <th scope="row" className="entries-description">
                           <strong>{entry.description}</strong>
-                          <small>{entry.sourceType === 'TIMER' ? 'Timer' : 'Manual'}</small>
+                          <small>
+                            {entry.sourceType === 'TIMER'
+                              ? 'Timer'
+                              : entry.sourceType === 'IMPORTED'
+                                ? 'Imported · Quidlo'
+                                : 'Manual'}
+                          </small>
                         </th>
                         <td data-label="Member">
                           {entry.userName}
@@ -308,15 +314,23 @@ export function ReportsPage() {
                             </span>
                           )}
                         </td>
-                        <td data-label="Start" className="entries-timestamp">
-                          <time dateTime={entry.startedAt}>
-                            {entryDateTime(entry.startedAt, report.timezone)}
-                          </time>
+                        <td data-label="Date / start" className="entries-timestamp">
+                          {entry.sourceType === 'IMPORTED' ? (
+                            calendarDate(entry.entryDate ?? '')
+                          ) : (
+                            <time dateTime={entry.startedAt ?? undefined}>
+                              {entryDateTime(entry.startedAt!, report.timezone)}
+                            </time>
+                          )}
                         </td>
                         <td data-label="End" className="entries-timestamp">
-                          <time dateTime={entry.endedAt}>
-                            {entryDateTime(entry.endedAt, report.timezone)}
-                          </time>
+                          {entry.sourceType === 'IMPORTED' ? (
+                            '—'
+                          ) : (
+                            <time dateTime={entry.endedAt ?? undefined}>
+                              {entryDateTime(entry.endedAt!, report.timezone)}
+                            </time>
+                          )}
                         </td>
                         <td data-label="Duration" className="entries-duration">
                           {hoursMinutes(entry.reportDurationSeconds)}

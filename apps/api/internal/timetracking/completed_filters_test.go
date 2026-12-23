@@ -161,7 +161,7 @@ func TestCompletedEntriesAllMembersQuery(t *testing.T) {
 	defer rows.Close()
 	timezones := map[string]bool{}
 	for rows.Next() {
-		entry, err := scanCompletedEntry(rows)
+		entry, err := scanListedEntry(rows)
 		if err != nil {
 			t.Fatalf("scan completed entry: %v", err)
 		}

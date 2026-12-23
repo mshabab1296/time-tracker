@@ -2,6 +2,7 @@ import { useTheme } from '../../app/ThemeContext'
 import type { ThemePreference } from '../../app/theme'
 import { SingleSelect } from '../../components/ui/SingleSelect'
 import { useSettings } from './useSettings'
+import { JiraIntegrationSettings } from './JiraIntegrationSettings'
 
 const supportedTimezones = Intl.supportedValuesOf('timeZone')
 
@@ -122,6 +123,7 @@ export function SettingsPage({ setup = false }: { setup?: boolean }) {
           <button className="secondary">Create organization</button>
         </form>
       </section>
+      {!setup && isAdmin && <JiraIntegrationSettings />}
       <section className="card">
         <h2>Appearance</h2>
         <p className="muted">System follows this device’s appearance setting.</p>

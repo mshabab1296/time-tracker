@@ -149,7 +149,7 @@ This slice follows the already-planned reporting work and precedes release harde
 ### Scope
 
 - Add a `tickets` migration with `created_by_user_id`, case-insensitive ticket-reference uniqueness, and lookup indexes. Follow it with a forward migration from the original nullable `time_entries.ticket_id` to `time_entry_tickets`, preserving existing links and enforcing same-organization referential integrity.
-- Implement organization-scoped ticket create, list/search, update, and delete endpoints, including linked-entry deletion protection and audit records. Keep the domain provider-neutral and do not add Jira credentials or synchronization.
+- Implement organization-scoped ticket create, list/search, update, and delete endpoints, including linked-entry deletion protection and audit records. Keep the ticket domain provider-neutral; place Jira integration in a separate module.
 - Add a paginated ticket-management screen and bounded server-backed multi-ticket picker to timer, manual-entry, and completed-entry workflows. Display all linked tickets in entry details.
 - Extend personal and organization report filters, groupings, screen rows, and CSV exports to support multiple tickets per entry; preserve behavior for entries with no ticket and avoid double-counting detailed/overall totals.
 - Cover creator-versus-Admin permissions, revoked membership, organization isolation, duplicate references, entry-ticket linkage, historical renames, deletion restrictions, search/pagination, and report/export totals with tests.
@@ -159,6 +159,8 @@ This slice follows the already-planned reporting work and precedes release harde
 Users can attach multiple optional organization tickets to time entries and report time by ticket without creating one tag per work item. Ticket lists and pickers remain bounded as the catalog grows. Existing entries continue to work without tickets, and no external ticket-board integration is required.
 
 ## 10. Phase 6 — Hardening and Release Readiness
+
+Before Phase 6 sign-off, add the Jira Cloud Issue Created webhook integration: organization Admin connection setup, signed webhook verification, transactional ticket import with external issue identity and retry safety, integration tests, and configuration instructions. Live Jira delivery verification requires a public HTTPS endpoint and a Jira Cloud Admin.
 
 ### Scope
 

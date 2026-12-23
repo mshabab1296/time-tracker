@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/fortune-tech/time-tracker/apps/api/internal/auth"
+	"github.com/fortune-tech/time-tracker/apps/api/internal/imports"
+	"github.com/fortune-tech/time-tracker/apps/api/internal/integrations/jira"
 	"github.com/fortune-tech/time-tracker/apps/api/internal/organizations"
 	platformemail "github.com/fortune-tech/time-tracker/apps/api/internal/platform/email"
 	"github.com/fortune-tech/time-tracker/apps/api/internal/reporting"
@@ -53,6 +55,10 @@ func New(database *pgxpool.Pool, logger *slog.Logger, sender platformemail.Sende
 	mux.HandleFunc("GET /api/v1/organizations/{organizationID}/tickets/{ticketID}", tickets.Handler{Database: database}.Get)
 	mux.HandleFunc("PATCH /api/v1/organizations/{organizationID}/tickets/{ticketID}", tickets.Handler{Database: database}.Update)
 	mux.HandleFunc("DELETE /api/v1/organizations/{organizationID}/tickets/{ticketID}", tickets.Handler{Database: database}.Delete)
+	mux.HandleFunc("GET /api/v1/organizations/{organizationID}/jira-connection", jira.Handler{Database: database}.Get)
+	mux.HandleFunc("POST /api/v1/organizations/{organizationID}/jira-connection", jira.Handler{Database: database}.Connect)
+	mux.HandleFunc("DELETE /api/v1/organizations/{organizationID}/jira-connection", jira.Handler{Database: database}.Disconnect)
+	mux.HandleFunc("POST /api/v1/integrations/jira/webhooks/{connectionID}", jira.Handler{Database: database}.Webhook)
 	mux.Handle("POST /api/v1/organizations/{organizationID}/invitations", organizations.InvitationCreateHandler{Database: database, Email: sender, WebBaseURL: webBaseURL})
 	mux.Handle("GET /api/v1/organizations/{organizationID}/invitations", organizations.OrganizationInvitationListHandler{Database: database})
 	mux.Handle("POST /api/v1/organizations/{organizationID}/invitations/{invitationID}/resend", organizations.InvitationResendHandler{Database: database, Email: sender, WebBaseURL: webBaseURL})
@@ -70,6 +76,10 @@ func New(database *pgxpool.Pool, logger *slog.Logger, sender platformemail.Sende
 	mux.HandleFunc("GET /api/v1/time-entries/week-summary", timetracking.Handler{Database: database}.WeekSummary)
 	mux.HandleFunc("POST /api/v1/time-entries/manual", timetracking.Handler{Database: database}.CreateManual)
 	mux.HandleFunc("GET /api/v1/time-entries", timetracking.Handler{Database: database}.ListCompleted)
+	mux.HandleFunc("POST /api/v1/organizations/{organizationID}/timesheet-imports/preview", imports.Handler{Database: database}.Preview)
+	mux.HandleFunc("POST /api/v1/organizations/{organizationID}/timesheet-imports", imports.Handler{Database: database}.Commit)
+	mux.HandleFunc("GET /api/v1/organizations/{organizationID}/timesheet-imports", imports.Handler{Database: database}.List)
+	mux.HandleFunc("DELETE /api/v1/organizations/{organizationID}/timesheet-imports/{importID}", imports.Handler{Database: database}.Delete)
 	mux.HandleFunc("GET /api/v1/time-entries/{entryID}", timetracking.Handler{Database: database}.CompletedDetail)
 	mux.HandleFunc("PATCH /api/v1/time-entries/{entryID}", timetracking.Handler{Database: database}.UpdateCompleted)
 	mux.HandleFunc("DELETE /api/v1/time-entries/{entryID}", timetracking.Handler{Database: database}.DeleteCompleted)

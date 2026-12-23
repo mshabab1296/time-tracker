@@ -10,11 +10,17 @@ Last reviewed: 2026-09-27. This is evidence, not a production launch approval.
 - Multiple tickets on manual entries and live timers, active retrieval after refresh, ticket removal.
 - Invalid duplicate/cross-organization selections rejected.
 - Historical reference rename visible in entry details and CSV exports.
-- Linked-ticket deletion protection; entry deletion cascades links and makes tickets deletable.
+- Linked-ticket deletion protection; entry deletion cascades time-entry links. Jira-linked tickets additionally require disconnection before deletion.
 - Personal/organization report permissions, ticket grouping (including No ticket), any-ticket filtering, detailed totals counted once, detailed and summary CSV output.
 - Migration 8 → 9 preserves the original nullable ticket link, duration, and deletion protection.
 
-Evidence: `internal/tickets/tickets_integration_test.go`, `internal/reporting/report_test.go`, and `scripts/verify-release.ps1`, executed against disposable PostgreSQL 16 databases. No application database was migrated or restored by these checks.
+Evidence: `internal/tickets/tickets_integration_test.go`, `internal/integrations/jira/jira_integration_test.go`, `internal/reporting/report_test.go`, and `scripts/verify-release.ps1`, executed against disposable PostgreSQL 16 databases. No application database was migrated or restored by these checks.
+
+## Jira Cloud import — locally verified 2026-12-14
+
+- Migration 10 applies cleanly to a fresh PostgreSQL 16 database. A signed Issue Created webhook creates a ticket, duplicate delivery is idempotent, a matching existing reference is linked without overwriting its title, a bad signature is rejected, organization isolation holds, and disconnection preserves tickets.
+- The full Go test suite, `go vet`, web production build, and web lint passed locally against the disposable database where applicable.
+- Live Jira delivery remains to be verified after a public HTTPS API endpoint and a Jira Cloud Admin webhook configuration exist. Follow `docs/operations.md`.
 
 ## Phase 6 — Implemented and locally verified
 

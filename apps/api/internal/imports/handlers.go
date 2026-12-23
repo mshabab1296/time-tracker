@@ -1,0 +1,345 @@
+package imports
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/fortune-tech/time-tracker/apps/api/internal/auth"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type Handler struct{ Database *pgxpool.Pool }
+
+type mapping struct {
+	People   map[string]string `json:"people"`
+	Projects map[string]string `json:"projects"`
+}
+
+func (handler Handler) Preview(writer http.ResponseWriter, request *http.Request) {
+	organizationID, _, ok := handler.authorize(writer, request, true)
+	if !ok {
+		return
+	}
+	rows, hash, ok := readWorkbook(writer, request)
+	if !ok {
+		return
+	}
+	people := map[string]bool{}
+	projects := map[string]bool{}
+	var total int64
+	var hasTags bool
+	for _, row := range rows {
+		people[row.Person] = true
+		projects[row.Project] = true
+		total += row.DurationSeconds
+		hasTags = hasTags || row.Tags != ""
+	}
+	personNames := sortedKeys(people)
+	projectNames := sortedKeys(projects)
+	var duplicate bool
+	if err := handler.Database.QueryRow(request.Context(), `SELECT EXISTS(SELECT 1 FROM timesheet_imports WHERE organization_id = $1 AND source = 'QUIDLO' AND file_sha256 = $2)`, organizationID, hash).Scan(&duplicate); err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to check the import.")
+		return
+	}
+	sample := rows
+	if len(sample) > 50 {
+		sample = sample[:50]
+	}
+	respond(writer, 200, map[string]any{"source": "QUIDLO", "rowCount": len(rows), "totalDurationSeconds": total, "people": personNames, "projects": projectNames, "sampleRows": sample, "duplicate": duplicate, "hasSourceTags": hasTags})
+}
+
+func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request) {
+	organizationID, actorID, ok := handler.authorize(writer, request, true)
+	if !ok {
+		return
+	}
+	rows, hash, ok := readWorkbook(writer, request)
+	if !ok {
+		return
+	}
+	for _, row := range rows {
+		if row.Tags != "" {
+			respondError(writer, 422, "UNSUPPORTED_SOURCE_TAGS", "This Quidlo export contains tags. Tag mapping is not supported yet, so no rows were imported.")
+			return
+		}
+	}
+	var selected mapping
+	if err := json.Unmarshal([]byte(request.FormValue("mapping")), &selected); err != nil {
+		respondError(writer, 400, "VALIDATION_ERROR", "Map each person and project before importing.")
+		return
+	}
+	people := make(map[string]uuid.UUID)
+	projects := make(map[string]uuid.UUID)
+	for _, row := range rows {
+		if _, exists := people[row.Person]; !exists {
+			id, err := uuid.Parse(selected.People[row.Person])
+			if err != nil || id == uuid.Nil {
+				respondError(writer, 400, "VALIDATION_ERROR", "Every source person needs a member mapping.")
+				return
+			}
+			var valid bool
+			err = handler.Database.QueryRow(request.Context(), `SELECT EXISTS(SELECT 1 FROM memberships WHERE organization_id = $1 AND user_id = $2)`, organizationID, id).Scan(&valid)
+			if err != nil || !valid {
+				respondError(writer, 400, "VALIDATION_ERROR", "A mapped member does not belong to this organization.")
+				return
+			}
+			people[row.Person] = id
+		}
+		if _, exists := projects[row.Project]; !exists {
+			id, err := uuid.Parse(selected.Projects[row.Project])
+			if err != nil || id == uuid.Nil {
+				respondError(writer, 400, "VALIDATION_ERROR", "Every source project needs a project mapping.")
+				return
+			}
+			var valid bool
+			err = handler.Database.QueryRow(request.Context(), `SELECT EXISTS(SELECT 1 FROM projects WHERE organization_id = $1 AND id = $2)`, organizationID, id).Scan(&valid)
+			if err != nil || !valid {
+				respondError(writer, 400, "VALIDATION_ERROR", "A mapped project does not belong to this organization.")
+				return
+			}
+			projects[row.Project] = id
+		}
+	}
+	tx, err := handler.Database.Begin(request.Context())
+	if err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to start the import.")
+		return
+	}
+	defer tx.Rollback(request.Context())
+	// Serialize imports per organization so concurrent workbooks cannot both pass
+	// the duplicate checks below.
+	if _, err := tx.Exec(request.Context(), `SELECT pg_advisory_xact_lock(hashtextextended('timesheet_import:' || $1::text, 0))`, organizationID.String()); err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to start the import.")
+		return
+	}
+	var sameFile bool
+	if err := tx.QueryRow(request.Context(), `SELECT EXISTS(SELECT 1 FROM timesheet_imports WHERE organization_id = $1 AND source = 'QUIDLO' AND file_sha256 = $2)`, organizationID, hash).Scan(&sameFile); err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to check the import.")
+		return
+	}
+	if sameFile {
+		respondError(writer, 409, "IMPORT_ALREADY_EXISTS", "This workbook has already been imported into this organization.")
+		return
+	}
+	newRows, err := withoutImportedRows(request.Context(), tx, organizationID, rows, people, projects)
+	if err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to check the import.")
+		return
+	}
+	skipped := len(rows) - len(newRows)
+	if len(newRows) == 0 {
+		respondError(writer, 409, "IMPORT_ALREADY_EXISTS", "Every entry in this workbook has already been imported.")
+		return
+	}
+	if skipped > 0 && request.FormValue("duplicates") != "skip" {
+		respondError(writer, 409, "DUPLICATE_ENTRIES", fmt.Sprintf("%d of %d entries have already been imported. Nothing was imported yet.", skipped, len(rows)))
+		return
+	}
+	importID := uuid.New()
+	if _, err := tx.Exec(request.Context(), `INSERT INTO timesheet_imports (id, organization_id, source, file_sha256, imported_by, row_count) VALUES ($1, $2, 'QUIDLO', $3, $4, $5)`, importID, organizationID, hash, actorID, len(newRows)); err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to save the import.")
+		return
+	}
+	var total int64
+	values := make([][]any, 0, len(newRows))
+	for _, row := range newRows {
+		date, err := time.Parse("2006-01-02", row.Date)
+		if err != nil {
+			respondError(writer, 500, "INTERNAL_ERROR", "Unable to save the import.")
+			return
+		}
+		values = append(values, []any{uuid.New(), importID, organizationID, people[row.Person], projects[row.Project], date, row.Description, row.DurationSeconds, row.SourceRow, row.Tags})
+		total += row.DurationSeconds
+	}
+	// COPY keeps large imports to one round trip instead of one per row.
+	columns := []string{"id", "import_id", "organization_id", "user_id", "project_id", "entry_date", "description", "duration_seconds", "source_row", "source_tags"}
+	if _, err := tx.CopyFrom(request.Context(), pgx.Identifier{"imported_time_entries"}, columns, pgx.CopyFromRows(values)); err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to save the import.")
+		return
+	}
+	if err := tx.Commit(request.Context()); err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to save the import.")
+		return
+	}
+	respond(writer, 201, map[string]any{"id": importID, "source": "QUIDLO", "rowCount": len(newRows), "skippedCount": skipped, "totalDurationSeconds": total})
+}
+
+type entryKey struct {
+	UserID, ProjectID uuid.UUID
+	Date, Description string
+	DurationSeconds   int64
+}
+
+// withoutImportedRows drops rows that match an entry already imported into the
+// organization. Matching is by count: two identical rows in the workbook against
+// one stored entry leaves one new row, because Quidlo can export genuine repeats.
+func withoutImportedRows(ctx context.Context, tx pgx.Tx, organizationID uuid.UUID, rows []Row, people, projects map[string]uuid.UUID) ([]Row, error) {
+	firstDate, lastDate := rows[0].Date, rows[0].Date
+	for _, row := range rows {
+		firstDate, lastDate = min(firstDate, row.Date), max(lastDate, row.Date)
+	}
+	stored, err := tx.Query(ctx, `SELECT user_id, project_id, entry_date::text, description, duration_seconds, COUNT(*) FROM imported_time_entries WHERE organization_id = $1 AND entry_date BETWEEN $2::text::date AND $3::text::date GROUP BY 1, 2, 3, 4, 5`, organizationID, firstDate, lastDate)
+	if err != nil {
+		return nil, err
+	}
+	defer stored.Close()
+	remaining := make(map[entryKey]int)
+	for stored.Next() {
+		var key entryKey
+		var count int
+		if err := stored.Scan(&key.UserID, &key.ProjectID, &key.Date, &key.Description, &key.DurationSeconds, &count); err != nil {
+			return nil, err
+		}
+		remaining[key] = count
+	}
+	if err := stored.Err(); err != nil {
+		return nil, err
+	}
+	result := make([]Row, 0, len(rows))
+	for _, row := range rows {
+		key := entryKey{UserID: people[row.Person], ProjectID: projects[row.Project], Date: row.Date, Description: row.Description, DurationSeconds: row.DurationSeconds}
+		if remaining[key] > 0 {
+			remaining[key]--
+			continue
+		}
+		result = append(result, row)
+	}
+	return result, nil
+}
+
+func (handler Handler) List(writer http.ResponseWriter, request *http.Request) {
+	organizationID, _, ok := handler.authorize(writer, request, false)
+	if !ok {
+		return
+	}
+	rows, err := handler.Database.Query(request.Context(), `SELECT id, source, row_count, created_at FROM timesheet_imports WHERE organization_id = $1 ORDER BY created_at DESC LIMIT 50`, organizationID)
+	if err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to load imports.")
+		return
+	}
+	defer rows.Close()
+	items := make([]map[string]any, 0)
+	for rows.Next() {
+		var id uuid.UUID
+		var source string
+		var count int
+		var createdAt time.Time
+		if err := rows.Scan(&id, &source, &count, &createdAt); err != nil {
+			respondError(writer, 500, "INTERNAL_ERROR", "Unable to load imports.")
+			return
+		}
+		items = append(items, map[string]any{"id": id, "source": source, "rowCount": count, "createdAt": createdAt})
+	}
+	if err := rows.Err(); err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to load imports.")
+		return
+	}
+	respond(writer, 200, map[string]any{"items": items})
+}
+
+func (handler Handler) Delete(writer http.ResponseWriter, request *http.Request) {
+	organizationID, _, ok := handler.authorize(writer, request, true)
+	if !ok {
+		return
+	}
+	importID, err := uuid.Parse(request.PathValue("importID"))
+	if err != nil || importID == uuid.Nil {
+		respondError(writer, 400, "VALIDATION_ERROR", "Import identifier is invalid.")
+		return
+	}
+	command, err := handler.Database.Exec(request.Context(), `DELETE FROM timesheet_imports WHERE id = $1 AND organization_id = $2`, importID, organizationID)
+	if err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to remove the import.")
+		return
+	}
+	if command.RowsAffected() == 0 {
+		respondError(writer, 404, "IMPORT_NOT_FOUND", "Import not found.")
+		return
+	}
+	respond(writer, 200, map[string]any{"deleted": true})
+}
+
+func (handler Handler) authorize(writer http.ResponseWriter, request *http.Request, write bool) (uuid.UUID, uuid.UUID, bool) {
+	organizationID, err := uuid.Parse(request.PathValue("organizationID"))
+	if err != nil || organizationID == uuid.Nil {
+		respondError(writer, 400, "VALIDATION_ERROR", "Organization identifier is invalid.")
+		return uuid.Nil, uuid.Nil, false
+	}
+	var actorID uuid.UUID
+	var ok bool
+	if write {
+		actorID, ok = auth.AuthenticatedUserID(writer, request, handler.Database)
+	} else {
+		actorID, ok = auth.AuthenticatedUserIDForRead(writer, request, handler.Database)
+	}
+	if !ok {
+		return uuid.Nil, uuid.Nil, false
+	}
+	var role string
+	if err := handler.Database.QueryRow(request.Context(), `SELECT role FROM memberships WHERE organization_id = $1 AND user_id = $2`, organizationID, actorID).Scan(&role); err != nil || role != "ADMIN" {
+		respondError(writer, 403, "FORBIDDEN", "Only an organization admin can import timesheets.")
+		return uuid.Nil, uuid.Nil, false
+	}
+	return organizationID, actorID, true
+}
+
+func readWorkbook(writer http.ResponseWriter, request *http.Request) ([]Row, string, bool) {
+	request.Body = http.MaxBytesReader(writer, request.Body, maxWorkbookBytes+(1<<20))
+	if err := request.ParseMultipartForm(1 << 20); err != nil {
+		respondError(writer, 400, "VALIDATION_ERROR", "Upload a Quidlo XLSX workbook of at most 5 MB.")
+		return nil, "", false
+	}
+	file, header, err := request.FormFile("file")
+	if err != nil {
+		respondError(writer, 400, "VALIDATION_ERROR", "Select a Quidlo XLSX workbook.")
+		return nil, "", false
+	}
+	defer file.Close()
+	if !strings.HasSuffix(strings.ToLower(header.Filename), ".xlsx") {
+		respondError(writer, 400, "VALIDATION_ERROR", "Select an XLSX file.")
+		return nil, "", false
+	}
+	data, err := io.ReadAll(io.LimitReader(file, maxWorkbookBytes+1))
+	if err != nil || len(data) > maxWorkbookBytes {
+		respondError(writer, 400, "VALIDATION_ERROR", "Workbook exceeds 5 MB.")
+		return nil, "", false
+	}
+	rows, err := ParseQuidloXLSX(data)
+	if err != nil {
+		respondError(writer, 400, "VALIDATION_ERROR", err.Error())
+		return nil, "", false
+	}
+	sum := sha256.Sum256(data)
+	return rows, hex.EncodeToString(sum[:]), true
+}
+
+func sortedKeys(values map[string]bool) []string {
+	result := make([]string, 0, len(values))
+	for value := range values {
+		result = append(result, value)
+	}
+	sort.Strings(result)
+	return result
+}
+
+func respond(writer http.ResponseWriter, status int, data any) {
+	writer.Header().Set("Content-Type", "application/json; charset=utf-8")
+	writer.WriteHeader(status)
+	_ = json.NewEncoder(writer).Encode(map[string]any{"data": data, "error": nil, "meta": map[string]any{}})
+}
+
+func respondError(writer http.ResponseWriter, status int, code, message string) {
+	writer.Header().Set("Content-Type", "application/json; charset=utf-8")
+	writer.WriteHeader(status)
+	_ = json.NewEncoder(writer).Encode(map[string]any{"data": nil, "error": map[string]string{"code": code, "message": message}, "meta": map[string]any{}})
+}

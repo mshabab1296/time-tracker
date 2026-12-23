@@ -14,6 +14,16 @@ These procedures define release expectations. Production infrastructure is still
 
 `/metrics` is an internal endpoint without application authentication. Restrict it to monitoring/network access; exclude it from the public Ingress. It exposes no user identifiers or ticket references. Compute request/error rates from counters and latency percentiles from histogram buckets. CloudWatch alert wiring belongs to Phase 7.
 
+## Jira Cloud issue import
+
+1. Apply migration 10 and reapply `scripts/runtime-grants.sql` for the application role.
+2. Deploy the API at a public HTTPS domain. Ensure the public reverse proxy routes `/api/v1/integrations/jira/webhooks/*` to the API; the development web server's `localhost` URL cannot receive Jira webhooks.
+3. In TimeTracker, an organization Admin opens Settings → Jira Cloud integration, enters the Jira site root (for example `https://lavalogic.atlassian.net`), and copies the connection's webhook path or HTTPS URL and secret.
+4. In Jira Cloud, open Settings → System → Webhooks, create a webhook for **Issue Created**, enter the public HTTPS TimeTracker webhook URL, enable the issue payload, and configure the copied secret. Keep the secret out of tickets and logs.
+5. Create a test issue in the connected Jira site. Confirm one ticket with the issue key and summary appears in the intended TimeTracker organization. Repeat the same delivery to confirm it does not create a second ticket, and check API errors and Jira webhook delivery logs if it does not appear.
+
+The connection imports only new issue creation events. It does not fetch existing Jira issues or update tickets when Jira issues change. Disconnecting stops import and retains existing TimeTracker tickets and time entries. A connected Jira ticket cannot be deleted until Jira is disconnected; disconnection removes the external identity mapping.
+
 ## Application rollback
 
 - Roll back API and web to the last **schema-compatible** immutable release if rollout/readiness/smoke checks fail. Recheck health and critical workflows.
@@ -60,7 +70,14 @@ pg_restore --exit-on-error --single-transaction --no-owner --no-acl --dbname=<ne
 
 The rehearsal also applies `scripts/runtime-grants.sql` to a disposable no-login role and checks domain updates, denied schema creation, and denied audit update/delete/truncate. To apply this template in deployment, provision the existing non-owner runtime identity securely, review inherited/PUBLIC privileges, then run it as the migration owner with `psql -v application_role=<runtime-role>`. Reapply after new domain tables are introduced. This template does not create a production login or store its password.
 
+## Quidlo timesheet import
+
+Apply migration `000011_timesheet_imports` before using this feature. In Entries, an organization Admin selects **Import timesheet**, uploads a Quidlo `.xlsx` export, previews the count and sample rows, and maps every source person and project to an existing member and project. The upload is limited to 5 MB and 10,000 work rows. An exact workbook re-upload returns a duplicate error. If a different workbook contains entries that were already imported, the import stops with a count and offers to import only the new entries. The modal lists recent batches; removing a batch deletes all of its imported rows. Exported tags are currently unsupported and block import. The workbook is processed in memory and is not stored on the server.
+
+Imported durations are date-only historical totals. If a source report lacks start/end times, do not fabricate them. The source date remains fixed when report timezone selection changes. Reapply `scripts/runtime-grants.sql` for a separate runtime DB role after migration.
+
 ## Incident response
+
 
 - Identify scope using correlated request logs, readiness, error-rate/latency metrics, disk usage, database connectivity, and backup status. Do not log raw passwords, cookies, action tokens, or connection strings.
 - For availability failures, restrict changes, preserve logs, check recent deployments/migrations, and choose compatible rollback versus forward fix. Avoid repeated destructive retries.

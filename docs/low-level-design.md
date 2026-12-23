@@ -249,7 +249,7 @@ For paginated list responses, `data` shall contain the resource array and `meta`
 
 The `tickets` table shall have an internal UUIDv7 primary key, `organization_id` and `created_by_user_id` foreign keys, required `reference` and `title`, and standard audit timestamps. The creator ID remains attached when their organization membership is removed. The ticket is organization-scoped, not a child of a TimeTracker project: a work item may be recorded under different TimeTracker projects without duplicating its ticket. V1 shall enforce case-insensitive reference uniqueness within an organization. Ticket references and titles shall be limited to 100 and 200 characters respectively.
 
-The internal ID is the stable foreign-key target. V1 shall not use a Jira key, URL, or provider ID as its primary key. A later integration may add a separate provider-connection and external-identity mapping keyed by `(provider, connection, external_id)`; this is deferred rather than storing Jira-specific columns in `tickets` now.
+The internal ID is the stable foreign-key target. V1 shall not use a Jira key, URL, or provider ID as its primary key. Jira Cloud uses a separate organization-scoped connection and external-identity mapping keyed by `(connection, external_issue_id)`; no Jira-specific columns are stored in `tickets`.
 If two external sources later use the same display reference, uniqueness may be expanded to provider/connection scope without changing internal ticket IDs or existing entry links.
 
 ### LLD-40 Entry-ticket relationship
@@ -262,6 +262,22 @@ The versioned organization-scoped API shall expose a paginated ticket list/searc
 
 The database shall index tickets by organization and recent creation order, and enforce the reference uniqueness rule. Further search indexing shall be chosen from observed query patterns rather than added speculatively. Ticket filtering shall use an `EXISTS` check on `time_entry_tickets` so detailed rows and overall totals are not duplicated. Ticket grouping shall place a multi-ticket entry in every matching ticket group; detailed exports shall include all ticket references and titles, and entries without tickets shall remain reportable.
 
+### LLD-43 Jira Cloud issue creation import
+
+An Admin configures one Jira Cloud connection for their organization. The connection stores the Jira site URL and a randomly generated webhook HMAC secret. The secret is returned only to an authenticated Admin for configuring Jira; it is never logged or included in ticket responses. Jira sends `jira:issue_created` to a connection-specific HTTPS endpoint with the `X-Hub-Signature` header. The receiver reads a bounded body, verifies the SHA-256 HMAC before processing the payload, and accepts only an issue ID, key, and summary within ticket limits. The site is selected by the connection ID and secret, not a client-supplied organization ID.
+
+A transaction locks the connection, then inserts or finds the organization ticket by reference and records `(connection_id, external_issue_id, ticket_id)` under a unique constraint. Duplicate delivery for the same external issue ID succeeds without creating another ticket. Existing reference matches are linked without overwriting user-edited titles. Imported tickets use the connecting Admin as `created_by_user_id`, satisfying the existing required FK. Disconnecting removes the connection and its identity links but preserves tickets and time entries. V1 imports new issues only; it does not call Jira APIs, backfill, or synchronize changes or deletion.
+
 ### LLD-42 Authorization and audit
 
 Ticket reads and selection require current organization membership. A Member may create tickets and edit or delete only tickets whose `created_by_user_id` matches their authenticated user ID, while they remain a member. An Admin may create, edit, or delete any ticket in their organization. The linked-entry deletion restriction applies to both roles. Ticket creation, edits, and deletion shall be audited with the existing audit mechanism. Authorization shall be checked by the Go service against current membership, role, and creator ID; ownership alone shall not grant access after membership removal.
+
+## 17. Historical timesheet imports
+
+### LLD-44 Quidlo import and date-only entries
+
+`timesheet_imports` stores the organization, source, SHA-256 workbook hash, importing Admin, row count, and creation time. `(organization_id, source, file_sha256)` prevents duplicate workbook imports. `imported_time_entries` stores each source row's organization, member, project, calendar date, task description, and duration seconds. Its `import_id` cascades on batch deletion. It deliberately has no start/end timestamp and does not enter the timer state machine or overlap exclusion constraint.
+
+The parser accepts a bounded XLSX upload with the Quidlo `month,date,person,duration,tasks,project,tags` layout. It skips rows without a date (including whole-period and month headings), validates dated work rows, interprets duration as decimal hours, and rounds each row to the nearest whole minute. Preview returns distinct source people/projects, counts, duration, a sample, and duplicate status. Commit re-parses the same workbook, verifies every mapped ID belongs to the organization, rejects exports with nonempty source tags until tag mapping exists, and inserts the batch and rows in one PostgreSQL transaction. Under a per-organization advisory lock, commit also matches rows by count against stored entries on member, project, date, description, and duration. Matches return `409 DUPLICATE_ENTRIES` unless the form field `duplicates=skip` is sent, which stores only the unmatched rows; a workbook with no new rows returns `409 IMPORT_ALREADY_EXISTS`. Only current organization Admins can preview, commit, list, or remove import batches.
+
+Imported rows are exposed with `sourceType=IMPORTED`, `entryDate=YYYY-MM-DD`, and null `startedAt`/`endedAt`. They are read only. Day/week totals use `entry_date` directly. Reports add their full duration when `entry_date` falls in the requested date range; date grouping uses the source date even when the report timezone changes. Ticket/tag filters exclude unlinked imported entries, and grouping places them under No ticket/Untagged. Detailed exports leave clock-time cells blank and show the source date.

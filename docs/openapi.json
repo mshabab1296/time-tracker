@@ -2565,6 +2565,62 @@
         }
       }
     },
+    "/api/v1/organizations/{organizationID}/timesheet-imports/preview": {
+      "post": {
+        "summary": "Preview a Quidlo XLSX import (organization admins only)",
+        "operationId": "previewTimesheetImport",
+        "security": [{"sessionCookie": []}],
+        "parameters": [{"name": "organizationID", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+        "requestBody": {"required": true, "content": {"multipart/form-data": {"schema": {"type": "object", "required": ["file"], "properties": {"file": {"type": "string", "format": "binary"}}}}}},
+        "responses": {
+          "200": {"description": "Parsed work rows, distinct source people/projects, and duplicate status", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "error", "meta"], "properties": {"data": {"type": "object", "additionalProperties": true}, "error": {"type": "null"}, "meta": {"type": "object"}}}}}},
+          "400": {"description": "Invalid workbook", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}},
+          "403": {"description": "Admin access required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}}
+        }
+      }
+    },
+    "/api/v1/organizations/{organizationID}/timesheet-imports": {
+      "get": {
+        "summary": "List recent timesheet import batches (organization admins only)",
+        "operationId": "listTimesheetImports",
+        "security": [{"sessionCookie": []}],
+        "parameters": [{"name": "organizationID", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+        "responses": {
+          "200": {"description": "Recent import batches", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "error", "meta"], "properties": {"data": {"type": "object", "additionalProperties": true}, "error": {"type": "null"}, "meta": {"type": "object"}}}}}},
+          "403": {"description": "Admin access required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}}
+        }
+      },
+      "post": {
+        "summary": "Import dated Quidlo work with explicit member and project mappings",
+        "operationId": "commitTimesheetImport",
+        "security": [{"sessionCookie": []}],
+        "parameters": [{"name": "organizationID", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+        "requestBody": {"required": true, "content": {"multipart/form-data": {"schema": {"type": "object", "required": ["file", "mapping"], "properties": {"file": {"type": "string", "format": "binary"}, "mapping": {"type": "string", "description": "JSON object containing people and projects maps from source names to existing UUIDs."}, "duplicates": { "type": "string", "enum": ["skip"], "description": "Send skip to import only entries that are not already stored." }}}}}},
+        "responses": {
+          "201": {"description": "Atomic import completed", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "error", "meta"], "properties": {"data": {"type": "object", "additionalProperties": true}, "error": {"type": "null"}, "meta": {"type": "object"}}}}}},
+          "400": {"description": "Invalid mapping or workbook", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}},
+          "403": {"description": "Admin access required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}},
+          "409": {"description": "Workbook already imported (IMPORT_ALREADY_EXISTS), or some entries already imported (DUPLICATE_ENTRIES)", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}},
+          "422": {"description": "Workbook contains unsupported source tags", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}}
+        }
+      }
+    },
+    "/api/v1/organizations/{organizationID}/timesheet-imports/{importID}": {
+      "delete": {
+        "summary": "Delete an entire imported timesheet batch (organization admins only)",
+        "operationId": "deleteTimesheetImport",
+        "security": [{"sessionCookie": []}],
+        "parameters": [
+          {"name": "organizationID", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}},
+          {"name": "importID", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        ],
+        "responses": {
+          "200": {"description": "Import and its dated work rows were deleted", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "error", "meta"], "properties": {"data": {"type": "object", "additionalProperties": true}, "error": {"type": "null"}, "meta": {"type": "object"}}}}}},
+          "403": {"description": "Admin access required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}},
+          "404": {"description": "Import not found", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}}
+        }
+      }
+    },
     "/api/v1/organizations/{organizationID}/tickets": {
       "get": {
         "summary": "GET /api/v1/organizations/{organizationID}/tickets",
@@ -4411,21 +4467,22 @@
                           "description": {
                             "type": "string"
                           },
+                          "entryDate": {"type": "string", "description": "YYYY-MM-DD source date when imported."},
                           "startedAt": {
-                            "type": "string",
+                            "type": ["string", "null"],
                             "format": "date-time"
                           },
                           "endedAt": {
-                            "type": "string",
+                            "type": ["string", "null"],
                             "format": "date-time"
                           },
                           "dayStartedAt": {
-                            "type": "string",
+                            "type": ["string", "null"],
                             "format": "date-time",
                             "description": "Entry start clipped to the requested day in the selected user's timezone."
                           },
                           "dayEndedAt": {
-                            "type": "string",
+                            "type": ["string", "null"],
                             "format": "date-time",
                             "description": "Exclusive entry end clipped to the requested day; may be midnight of the following day."
                           },
@@ -5926,6 +5983,36 @@
         }
       }
     },
+    "/api/v1/organizations/{organizationID}/jira-connection": {
+      "get": {
+        "summary": "Get Jira Cloud connection (Admin only)",
+        "security": [{ "sessionCookie": [] }],
+        "parameters": [{ "name": "organizationID", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": { "200": { "description": "Connection or null", "content": { "application/json": { "schema": { "type": "object", "required": ["data", "error", "meta"], "properties": { "data": { "oneOf": [{ "$ref": "#/components/schemas/JiraConnection" }, { "type": "null" }] }, "error": { "type": "null" }, "meta": { "type": "object" } }, "additionalProperties": false } } } }, "default": { "description": "Error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Failure" } } } } }
+      },
+      "post": {
+        "summary": "Connect Jira Cloud (Admin only)",
+        "security": [{ "sessionCookie": [] }],
+        "parameters": [{ "name": "organizationID", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }, { "name": "X-CSRF-Token", "in": "header", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["siteUrl"], "properties": { "siteUrl": { "type": "string", "format": "uri" } }, "additionalProperties": false } } } },
+        "responses": { "201": { "description": "Connected", "content": { "application/json": { "schema": { "type": "object", "required": ["data", "error", "meta"], "properties": { "data": { "$ref": "#/components/schemas/JiraConnection" }, "error": { "type": "null" }, "meta": { "type": "object" } }, "additionalProperties": false } } } }, "default": { "description": "Error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Failure" } } } } }
+      },
+      "delete": {
+        "summary": "Disconnect Jira Cloud (Admin only)",
+        "security": [{ "sessionCookie": [] }],
+        "parameters": [{ "name": "organizationID", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }, { "name": "X-CSRF-Token", "in": "header", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Disconnected", "content": { "application/json": { "schema": { "type": "object", "required": ["data", "error", "meta"], "properties": { "data": { "type": "object", "required": ["disconnected"], "properties": { "disconnected": { "type": "boolean" } }, "additionalProperties": false }, "error": { "type": "null" }, "meta": { "type": "object" } }, "additionalProperties": false } } } }, "default": { "description": "Error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Failure" } } } } }
+      }
+    },
+    "/api/v1/integrations/jira/webhooks/{connectionID}": {
+      "post": {
+        "summary": "Receive signed Jira Cloud Issue Created webhook",
+        "security": [],
+        "parameters": [{ "name": "connectionID", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }, { "name": "X-Hub-Signature", "in": "header", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["webhookEvent", "issue"], "properties": { "webhookEvent": { "type": "string" }, "issue": { "type": "object", "required": ["id", "key", "fields"], "properties": { "id": { "type": "string" }, "key": { "type": "string" }, "fields": { "type": "object", "required": ["summary"], "properties": { "summary": { "type": "string" } }, "additionalProperties": true } }, "additionalProperties": true } }, "additionalProperties": true } } } },
+        "responses": { "200": { "description": "Imported, duplicate, or ignored", "content": { "application/json": { "schema": { "type": "object", "required": ["data", "error", "meta"], "properties": { "data": { "type": "object", "properties": { "ticketId": { "type": "string", "format": "uuid" }, "created": { "type": "boolean" }, "ignored": { "type": "boolean" } }, "additionalProperties": false }, "error": { "type": "null" }, "meta": { "type": "object" } }, "additionalProperties": false } } } }, "default": { "description": "Error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Failure" } } } } }
+      }
+    },
     "/api/v1/reports/export": {
       "get": {
         "summary": "GET /api/v1/reports/export",
@@ -6905,15 +6992,17 @@
             "type": "string",
             "enum": [
               "TIMER",
-              "MANUAL"
+              "MANUAL",
+              "IMPORTED"
             ]
           },
+          "entryDate": {"type": "string", "description": "YYYY-MM-DD source date for imported work; no clock time is implied."},
           "startedAt": {
-            "type": "string",
+            "type": ["string", "null"],
             "format": "date-time"
           },
           "endedAt": {
-            "type": "string",
+            "type": ["string", "null"],
             "format": "date-time"
           },
           "durationSeconds": {
@@ -6988,15 +7077,17 @@
             "type": "string",
             "enum": [
               "TIMER",
-              "MANUAL"
+              "MANUAL",
+              "IMPORTED"
             ]
           },
+          "entryDate": {"type": "string", "description": "YYYY-MM-DD source date for imported work."},
           "startedAt": {
-            "type": "string",
+            "type": ["string", "null"],
             "format": "date-time"
           },
           "endedAt": {
-            "type": "string",
+            "type": ["string", "null"],
             "format": "date-time"
           },
           "durationSeconds": {
@@ -7263,15 +7354,17 @@
                   "type": "string",
                   "enum": [
                     "TIMER",
-                    "MANUAL"
+                    "MANUAL",
+                    "IMPORTED"
                   ]
                 },
+                "entryDate": {"type": "string", "description": "YYYY-MM-DD source date when imported."},
                 "startedAt": {
-                  "type": "string",
+                  "type": ["string", "null"],
                   "format": "date-time"
                 },
                 "endedAt": {
-                  "type": "string",
+                  "type": ["string", "null"],
                   "format": "date-time"
                 },
                 "durationSeconds": {
@@ -7299,6 +7392,12 @@
             }
           }
         },
+        "additionalProperties": false
+      },
+      "JiraConnection": {
+        "type": "object",
+        "required": ["id", "organizationId", "siteUrl", "webhookSecret"],
+        "properties": { "id": { "type": "string", "format": "uuid" }, "organizationId": { "type": "string", "format": "uuid" }, "siteUrl": { "type": "string", "format": "uri" }, "webhookSecret": { "type": "string" } },
         "additionalProperties": false
       },
       "ReportAnalyticsGroup": {

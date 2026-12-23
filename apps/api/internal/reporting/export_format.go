@@ -44,14 +44,14 @@ func renderExport(format string, data reportData, summary []summaryRow, grouped 
 
 func exportRecords(data reportData, summary []summaryRow, grouped bool) [][]string {
 	if !grouped {
-		records := [][]string{{"Member", "Project", "Ticket", "Ticket title", "Description", "Tags", "Source", "Start", "End", "Duration seconds", "Duration"}}
+		records := [][]string{{"Member", "Project", "Ticket", "Ticket title", "Description", "Tags", "Source", "Entry date", "Start", "End", "Duration seconds", "Duration"}}
 		for _, entry := range data.Entries {
 			seconds := data.Duration[entry.ID]
+			start, end := reportEntryTimes(entry, data.Request.Location)
 			records = append(records, []string{
 				entry.UserName, entry.ProjectName, strings.Join(entry.TicketReferences, ", "),
 				strings.Join(entry.TicketTitles, ", "), entry.Description, strings.Join(entry.TagNames, ", "),
-				entry.SourceType, entry.StartedAt.In(data.Request.Location).Format("2006-01-02 15:04:05 MST"),
-				entry.EndedAt.In(data.Request.Location).Format("2006-01-02 15:04:05 MST"),
+				entry.SourceType, reportEntryDate(entry, data.Request.Location), start, end,
 				strconv.FormatInt(seconds, 10), formatDuration(seconds),
 			})
 		}
@@ -222,7 +222,15 @@ func renderPDF(data reportData, summary []summaryRow, grouped bool) ([]byte, err
 			if err := writePDFLine(&document, entry.Description+"  -  "+formatDuration(data.Duration[entry.ID]), &y); err != nil {
 				return nil, err
 			}
-			metadata := strings.Join([]string{entry.UserName, entry.ProjectName, entry.SourceType, entry.StartedAt.In(data.Request.Location).Format("2006-01-02 15:04"), entry.EndedAt.In(data.Request.Location).Format("2006-01-02 15:04")}, " | ")
+			start, end := reportEntryTimes(entry, data.Request.Location)
+			metadataParts := []string{entry.UserName, entry.ProjectName, entry.SourceType, "Date: " + reportEntryDate(entry, data.Request.Location)}
+			if start != "" {
+				metadataParts = append(metadataParts, start)
+			}
+			if end != "" {
+				metadataParts = append(metadataParts, end)
+			}
+			metadata := strings.Join(metadataParts, " | ")
 			if err := writePDFLine(&document, metadata, &y); err != nil {
 				return nil, err
 			}

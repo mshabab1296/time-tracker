@@ -23,13 +23,13 @@ The frontend is responsible for user-facing workflows, including authentication 
 
 ## 3. Backend
 
-The backend shall be a Go modular monolith. It shall expose the versioned HTTP API, enforce authentication and authorization, implement the time-tracking and ticket-reference domain rules, and provide reporting and export capabilities. Ticket records and search shall remain a provider-neutral module; Jira and other board synchronization are later integrations, not part of V1.
+The backend shall be a Go modular monolith. It shall expose the versioned HTTP API, enforce authentication and authorization, implement the time-tracking and ticket-reference domain rules, and provide reporting and export capabilities. Ticket records and search shall remain a provider-neutral module. The V1 Jira Cloud webhook integration imports newly created issues through a separate integration module; other board synchronization is deferred.
 
 ## 4. Primary Datastore
 
 PostgreSQL shall be the primary relational datastore for V1. It shall store transactional application data, including users, organizations, memberships, projects, tickets, tags, time entries, timer events, invitations, and audit records. Entries and organization-owned tickets have a many-to-many relationship through an entry-ticket join table. Tickets and tags are separate dimensions in reporting.
 
-The TimeTracker ticket ID shall be an internal identifier, independent of a Jira issue key or any other provider's identifier. A later integration may add provider connections and external-identity mappings without replacing existing ticket IDs or time-entry links.
+The TimeTracker ticket ID shall be an internal identifier, independent of a Jira issue key or any other provider's identifier. Jira connection and external-identity mappings are stored separately without replacing existing ticket IDs or time-entry links.
 
 Ticket ownership shall be recorded separately from organization membership. Members may manage tickets they created while they remain members; Admins may manage all tickets in their organization. Removing a Member shall not remove their tickets or historical entry links.
 
@@ -78,3 +78,7 @@ AWS CloudWatch shall provide infrastructure monitoring and email alerts for serv
 ## 12. Cache and Queueing
 
 V1 shall not include Redis. PostgreSQL shall handle sessions and transactional data. Redis may be introduced in a later version when justified for session caching, rate limiting, caching, or background jobs.
+
+## 13. Historical timesheet imports
+
+The API shall parse supported source workbooks behind a source-specific adapter, starting with Quidlo XLSX. An Admin previews the parsed rows and explicitly maps source people and projects to current organization records. An import batch and its dated work rows are committed atomically. Imported work has a calendar date and duration, but no synthetic timestamps or timer events. Tracker totals and reporting combine timed entries with dated imports while preserving this distinction in detail and export views. The batch may be removed as one unit.

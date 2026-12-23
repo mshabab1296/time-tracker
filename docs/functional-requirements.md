@@ -87,9 +87,10 @@ TimeTracker is an organization-based application for recording working time and 
 3. A time entry may reference zero or more tickets, and a ticket may be linked to many entries. Ticket selection shall be available when starting a timer, creating a manual entry, and editing an active or completed entry. Duplicate ticket selections on one entry are not allowed.
 4. Renaming a ticket reference or title shall be reflected in entries and reports that reference it. A ticket with linked entries shall not be deletable, so historical reports retain their reference.
 5. Ticket search and management lists shall be server-filtered and paginated; the time-entry picker shall not require downloading every ticket in the organization.
-6. V1 tickets shall be created and maintained in TimeTracker. Synchronization with Jira or another ticket board, provider credentials, and bidirectional updates are deferred; the model shall not assume a Jira-only identifier.
+6. V1 tickets may be created in TimeTracker or imported when a connected Jira Cloud site sends a signed Issue Created webhook. Jira edits, deletions, historical backfill, other ticket boards, and bidirectional updates are deferred. The internal ticket ID shall remain provider-neutral.
 7. Only an Admin may create, edit, or delete tickets in their organization. All current organization members may view and select its tickets, regardless of creator. Existing member-created tickets remain manageable by an Admin.
 8. Deletion is blocked while any time entry references the ticket, regardless of who requests it. Removing the creator from the organization shall not delete the ticket or change historical entries; the former Member loses ticket-management access there.
+9. An Admin may configure one Jira Cloud webhook connection per organization. The connection shall use a distinct secret, accept only authenticated Issue Created events, and create at most one ticket for each Jira issue ID even when Jira retries a delivery. A matching existing ticket reference may be linked without replacing its title. Disconnecting shall stop imports without deleting tickets or historical time entries.
 
 ## 5. Time Tracking
 
@@ -170,7 +171,16 @@ TimeTracker is an organization-based application for recording working time and 
 4. The selected report timezone shall determine date boundaries, grouping, and day/week/month calculations for every included member.
 5. Changing an organization timezone shall not alter stored timestamps. Reports generated afterwards using the organization timezone, including for historical data, shall use its current value; V1 does not retain timezone history.
 
-## 8. Out of Scope for V1
+## 8. Historical timesheet import
+
+1. An organization Admin can preview a Quidlo XLSX export, map each source person and project to an existing organization member and project, then import all work rows in one transaction.
+2. Quidlo's whole-period total and month headings are excluded. Decimal-hour durations are rounded per row to the nearest minute.
+3. Imported work is dated historical time. It has no start or end clock time and is read only in the entry detail view. It contributes to Tracker day/week totals, Entries, Reports, analytics, and downloads.
+4. The same workbook cannot be imported twice into one organization. Entries already imported (same member, project, date, description, and duration) are detected even when they arrive in a different workbook; the Admin is warned and may import only the new entries. An Admin can remove an entire import batch to correct a mapping mistake.
+5. Quidlo exports containing source tags are rejected until tag mapping is supported, so tags are never silently discarded.
+
+## 9. Out of Scope for V1
+
 
 - Time-entry approval workflow (planned for the next version; Admins may approve Members' entries then)
 
@@ -179,7 +189,7 @@ TimeTracker is an organization-based application for recording working time and 
 - Admin transfer and self-service organization departure
 - Project archival
 - Tasks, task assignment, and broader project management
-- Jira and other ticket-board synchronization, provider credentials, and ticket workflow management
+- Jira issue edits, deletion, historical backfill, bidirectional synchronization, other ticket boards, provider API credentials, and ticket workflow management
 - Payroll, billing, invoices, attendance, screenshots, and general productivity monitoring
 - General notifications beyond invitation delivery and in-app invitations
 - Timezone-history preservation

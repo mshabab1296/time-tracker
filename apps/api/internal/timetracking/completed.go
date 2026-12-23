@@ -29,6 +29,7 @@ type completedEntry struct {
 	TicketTitles     []string
 	Description      string
 	SourceType       string
+	EntryDate        string
 	StartedAt        time.Time
 	EndedAt          time.Time
 	DurationSeconds  int64
@@ -78,11 +79,11 @@ func (handler Handler) ListCompleted(writer http.ResponseWriter, request *http.R
 		}
 	}
 	var total int
-	if err := handler.Database.QueryRow(request.Context(), completedEntryCountQuery, organizationID, userFilter, filters.ProjectID, filters.Date, filters.Search).Scan(&total); err != nil {
+	if err := handler.Database.QueryRow(request.Context(), completedEntryCountQuery+` + (SELECT COUNT(*) FROM imported_time_entries ite JOIN projects p ON p.id = ite.project_id WHERE ite.organization_id = $1 AND ($2::uuid IS NULL OR ite.user_id = $2::uuid) AND ($3::uuid IS NULL OR ite.project_id = $3::uuid) AND ($4::date IS NULL OR ite.entry_date = $4::date) AND ($5::text = '' OR position(lower($5::text) in lower(ite.description)) > 0 OR position(lower($5::text) in lower(p.name)) > 0 OR position(lower($5::text) in lower(ite.source_tags)) > 0))`, organizationID, userFilter, filters.ProjectID, filters.Date, filters.Search).Scan(&total); err != nil {
 		respondError(writer, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load completed entries.")
 		return
 	}
-	rows, err := handler.Database.Query(request.Context(), completedEntryQuery+` ORDER BY te.started_at DESC, te.id DESC LIMIT $6 OFFSET $7`, organizationID, userFilter, filters.ProjectID, filters.Date, filters.Search, limit, offset)
+	rows, err := handler.Database.Query(request.Context(), `SELECT * FROM (`+completedEntryQuery+` UNION ALL `+importedEntryQuery+`) listed ORDER BY entry_date DESC, started_at DESC NULLS LAST, id DESC LIMIT $6 OFFSET $7`, organizationID, userFilter, filters.ProjectID, filters.Date, filters.Search, limit, offset)
 	if err != nil {
 		respondError(writer, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load completed entries.")
 		return
@@ -90,7 +91,7 @@ func (handler Handler) ListCompleted(writer http.ResponseWriter, request *http.R
 	defer rows.Close()
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		entry, err := scanCompletedEntry(rows)
+		entry, err := scanListedEntry(rows)
 		if err != nil {
 			respondError(writer, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load completed entries.")
 			return
@@ -126,8 +127,15 @@ func (handler Handler) CompletedDetail(writer http.ResponseWriter, request *http
 		return
 	}
 	if !found {
-		respondError(writer, http.StatusNotFound, "TIME_ENTRY_NOT_FOUND", "Completed entry not found.")
-		return
+		entry, found, err = handler.loadImportedEntry(request, organizationID, entryID)
+		if err != nil {
+			respondError(writer, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load the completed entry.")
+			return
+		}
+		if !found {
+			respondError(writer, http.StatusNotFound, "TIME_ENTRY_NOT_FOUND", "Completed entry not found.")
+			return
+		}
 	}
 	if entry.UserID != actorID {
 		role, err := organizationRole(request, handler, organizationID, actorID)
@@ -196,10 +204,10 @@ const completedEntryDayOverlapSQL = `(
 	)`
 
 const completedEntryCountQuery = `
-	SELECT COUNT(*) FROM time_entries te
+	SELECT (SELECT COUNT(*) FROM time_entries te
 	JOIN users u ON u.id = te.user_id
 	JOIN projects p ON p.id = te.project_id
-	WHERE te.organization_id = $1 AND ($2::uuid IS NULL OR te.user_id = $2::uuid) AND te.status = 'STOPPED'` + completedEntryFilterSQL
+	WHERE te.organization_id = $1 AND ($2::uuid IS NULL OR te.user_id = $2::uuid) AND te.status = 'STOPPED'` + completedEntryFilterSQL + `)`
 
 const completedEntryQuery = `
 	SELECT te.id, te.organization_id, te.user_id, u.name, u.timezone, te.project_id, p.name, te.description, te.source_type,
@@ -208,7 +216,8 @@ const completedEntryQuery = `
 	       ARRAY(SELECT ticket.reference FROM time_entry_tickets teticket JOIN tickets ticket ON ticket.id = teticket.ticket_id WHERE teticket.time_entry_id = te.id ORDER BY ticket.reference),
 	       ARRAY(SELECT ticket.title FROM time_entry_tickets teticket JOIN tickets ticket ON ticket.id = teticket.ticket_id WHERE teticket.time_entry_id = te.id ORDER BY ticket.reference),
 	       COALESCE(array_agg(t.id) FILTER (WHERE t.id IS NOT NULL), ARRAY[]::uuid[]),
-	       COALESCE(array_agg(t.name) FILTER (WHERE t.id IS NOT NULL), ARRAY[]::text[])
+	       COALESCE(array_agg(t.name) FILTER (WHERE t.id IS NOT NULL), ARRAY[]::text[]),
+	       (te.started_at AT TIME ZONE u.timezone)::date::text AS entry_date
 	FROM time_entries te
 	JOIN users u ON u.id = te.user_id
 	JOIN projects p ON p.id = te.project_id
@@ -216,6 +225,16 @@ const completedEntryQuery = `
 	LEFT JOIN tags t ON t.id = tet.tag_id
 	WHERE te.organization_id = $1 AND ($2::uuid IS NULL OR te.user_id = $2::uuid) AND te.status = 'STOPPED'` + completedEntryFilterSQL + `
 	GROUP BY te.id, u.name, u.timezone, p.name`
+
+const importedEntryQuery = `
+	SELECT ite.id, ite.organization_id, ite.user_id, u.name, u.timezone, ite.project_id, p.name, ite.description, 'IMPORTED'::text,
+	       NULL::timestamptz, NULL::timestamptz, ite.duration_seconds,
+	       ARRAY[]::uuid[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::uuid[], ARRAY[]::text[], ite.entry_date::text
+	FROM imported_time_entries ite JOIN users u ON u.id = ite.user_id JOIN projects p ON p.id = ite.project_id
+	WHERE ite.organization_id = $1 AND ($2::uuid IS NULL OR ite.user_id = $2::uuid)
+	  AND ($3::uuid IS NULL OR ite.project_id = $3::uuid)
+	  AND ($4::date IS NULL OR ite.entry_date = $4::date)
+	  AND ($5::text = '' OR position(lower($5::text) in lower(ite.description)) > 0 OR position(lower($5::text) in lower(p.name)) > 0 OR position(lower($5::text) in lower(ite.source_tags)) > 0)`
 
 type completedEntryFilters struct {
 	ProjectID *uuid.UUID
@@ -250,10 +269,26 @@ func parseCompletedEntryFilters(writer http.ResponseWriter, request *http.Reques
 
 type completedEntryScanner interface{ Scan(...any) error }
 
-func scanCompletedEntry(scanner completedEntryScanner) (completedEntry, error) {
-	entry := completedEntry{TagIDs: make([]uuid.UUID, 0), TagNames: make([]string, 0)}
-	err := scanner.Scan(&entry.ID, &entry.OrganizationID, &entry.UserID, &entry.UserName, &entry.Timezone, &entry.ProjectID, &entry.ProjectName, &entry.Description, &entry.SourceType, &entry.StartedAt, &entry.EndedAt, &entry.DurationSeconds, &entry.TicketIDs, &entry.TicketReferences, &entry.TicketTitles, &entry.TagIDs, &entry.TagNames)
+func scanListedEntry(scanner completedEntryScanner) (completedEntry, error) {
+	entry := completedEntry{TagIDs: []uuid.UUID{}, TagNames: []string{}}
+	var startedAt, endedAt *time.Time
+	err := scanner.Scan(&entry.ID, &entry.OrganizationID, &entry.UserID, &entry.UserName, &entry.Timezone, &entry.ProjectID, &entry.ProjectName, &entry.Description, &entry.SourceType, &startedAt, &endedAt, &entry.DurationSeconds, &entry.TicketIDs, &entry.TicketReferences, &entry.TicketTitles, &entry.TagIDs, &entry.TagNames, &entry.EntryDate)
+	if startedAt != nil {
+		entry.StartedAt = *startedAt
+	}
+	if endedAt != nil {
+		entry.EndedAt = *endedAt
+	}
 	return entry, err
+}
+
+func (handler Handler) loadImportedEntry(request *http.Request, organizationID, entryID uuid.UUID) (completedEntry, bool, error) {
+	entry := completedEntry{TagIDs: []uuid.UUID{}, TagNames: []string{}, TicketIDs: []uuid.UUID{}, TicketReferences: []string{}, TicketTitles: []string{}, SourceType: "IMPORTED"}
+	err := handler.Database.QueryRow(request.Context(), `SELECT ite.id, ite.organization_id, ite.user_id, u.name, u.timezone, ite.project_id, p.name, ite.description, ite.entry_date::text, ite.duration_seconds FROM imported_time_entries ite JOIN users u ON u.id = ite.user_id JOIN projects p ON p.id = ite.project_id WHERE ite.id = $1 AND ite.organization_id = $2`, entryID, organizationID).Scan(&entry.ID, &entry.OrganizationID, &entry.UserID, &entry.UserName, &entry.Timezone, &entry.ProjectID, &entry.ProjectName, &entry.Description, &entry.EntryDate, &entry.DurationSeconds)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return completedEntry{}, false, nil
+	}
+	return entry, err == nil, err
 }
 
 func (handler Handler) loadCompletedEntry(request *http.Request, organizationID, entryID uuid.UUID) (completedEntry, bool, error) {
@@ -291,7 +326,11 @@ func completedEntryResponse(entry completedEntry) map[string]any {
 	for index, id := range entry.TicketIDs {
 		tickets = append(tickets, map[string]any{"id": id, "reference": entry.TicketReferences[index], "title": entry.TicketTitles[index]})
 	}
-	return map[string]any{"id": entry.ID, "organizationId": entry.OrganizationID, "userId": entry.UserID, "userName": entry.UserName, "timezone": entry.Timezone, "projectId": entry.ProjectID, "projectName": entry.ProjectName, "description": entry.Description, "sourceType": entry.SourceType, "startedAt": entry.StartedAt, "endedAt": entry.EndedAt, "durationSeconds": entry.DurationSeconds, "tickets": tickets, "tags": tags}
+	var startedAt, endedAt any
+	if entry.SourceType != "IMPORTED" {
+		startedAt, endedAt = entry.StartedAt, entry.EndedAt
+	}
+	return map[string]any{"id": entry.ID, "organizationId": entry.OrganizationID, "userId": entry.UserID, "userName": entry.UserName, "timezone": entry.Timezone, "projectId": entry.ProjectID, "projectName": entry.ProjectName, "description": entry.Description, "sourceType": entry.SourceType, "entryDate": entry.EntryDate, "startedAt": startedAt, "endedAt": endedAt, "durationSeconds": entry.DurationSeconds, "tickets": tickets, "tags": tags}
 }
 
 func organizationRole(request *http.Request, handler Handler, organizationID, userID uuid.UUID) (string, error) {

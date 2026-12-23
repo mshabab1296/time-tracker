@@ -11,7 +11,8 @@ function csrfToken() {
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<APIResponse<T>> {
   const headers = new Headers(options.headers)
-  if (options.body) headers.set('Content-Type', 'application/json')
+  if (options.body && !(options.body instanceof FormData))
+    headers.set('Content-Type', 'application/json')
   if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(options.method ?? 'GET') && csrfToken())
     headers.set('X-CSRF-Token', csrfToken())
   return (

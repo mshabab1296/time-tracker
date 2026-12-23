@@ -31,6 +31,7 @@ type reportEntry struct {
 	ID, OrganizationID, UserID, ProjectID          uuid.UUID
 	UserName, ProjectName, Description, SourceType string
 	StartedAt, EndedAt                             time.Time
+	ImportedDate                                   string
 	DurationSeconds                                int64
 	TagIDs                                         []uuid.UUID
 	TagNames                                       []string
@@ -183,6 +184,11 @@ func (handler Handler) buildReport(writer http.ResponseWriter, request *http.Req
 	durations := make(map[uuid.UUID]int64, len(entries))
 	var total int64
 	for _, entry := range entries {
+		if entry.SourceType == "IMPORTED" {
+			durations[entry.ID] = entry.DurationSeconds
+			total += entry.DurationSeconds
+			continue
+		}
 		for _, active := range entryIntervals(entry, events[entry.ID], input.Start.UTC(), input.RangeEnd.UTC()) {
 			durations[entry.ID] += int64(active.End.Sub(active.Start).Seconds())
 		}
@@ -351,7 +357,60 @@ func (handler Handler) loadEntries(request *http.Request, input reportRequest) (
 		}
 		entries = append(entries, entry)
 	}
-	return entries, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	if len(input.TicketIDs) == 0 && len(input.TagIDs) == 0 {
+		imported, err := handler.loadImportedEntries(request, input)
+		if err != nil {
+			return nil, err
+		}
+		entries = append(entries, imported...)
+	}
+	sort.SliceStable(entries, func(i, j int) bool {
+		entryDate := func(entry reportEntry) string {
+			if entry.SourceType == "IMPORTED" {
+				return entry.ImportedDate
+			}
+			return entry.StartedAt.In(input.Location).Format("2006-01-02")
+		}
+		return entryDate(entries[i]) > entryDate(entries[j])
+	})
+	return entries, nil
+}
+
+func (handler Handler) loadImportedEntries(request *http.Request, input reportRequest) ([]reportEntry, error) {
+	args := []any{input.OrganizationID, input.Start.Format("2006-01-02"), input.RangeEnd.Format("2006-01-02")}
+	filters := []string{"ite.organization_id = $1", "ite.entry_date >= $2::date", "ite.entry_date < $3::date"}
+	if len(input.TargetUserIDs) > 0 {
+		args = append(args, input.TargetUserIDs)
+		filters = append(filters, fmt.Sprintf("ite.user_id = ANY($%d)", len(args)))
+	}
+	if len(input.ProjectIDs) > 0 {
+		args = append(args, input.ProjectIDs)
+		filters = append(filters, fmt.Sprintf("ite.project_id = ANY($%d)", len(args)))
+	}
+	rows, err := handler.Database.Query(request.Context(), `SELECT ite.id, ite.organization_id, ite.user_id, u.name, ite.project_id, p.name, ite.description, ite.entry_date::text, ite.duration_seconds FROM imported_time_entries ite JOIN users u ON u.id = ite.user_id JOIN projects p ON p.id = ite.project_id WHERE `+strings.Join(filters, " AND ")+` ORDER BY ite.entry_date DESC, ite.id DESC LIMIT 10001`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make([]reportEntry, 0)
+	for rows.Next() {
+		var entry reportEntry
+		if err := rows.Scan(&entry.ID, &entry.OrganizationID, &entry.UserID, &entry.UserName, &entry.ProjectID, &entry.ProjectName, &entry.Description, &entry.ImportedDate, &entry.DurationSeconds); err != nil {
+			return nil, err
+		}
+		entry.SourceType = "IMPORTED"
+		entry.TagIDs = []uuid.UUID{}
+		entry.TagNames = []string{}
+		entry.TicketIDs = []uuid.UUID{}
+		entry.TicketReferences = []string{}
+		entry.TicketTitles = []string{}
+		result = append(result, entry)
+	}
+	return result, rows.Err()
 }
 
 func (handler Handler) loadTimerEvents(request *http.Request, entries []reportEntry) (map[uuid.UUID][]timerEvent, error) {
@@ -436,31 +495,42 @@ func splitAtMidnight(value interval, location *time.Location) []interval {
 func summarize(data reportData) ([]summaryRow, error) {
 	totals := make(map[string]*summaryRow)
 	contributions := 0
+	add := func(entry reportEntry, localTime time.Time, seconds int64) error {
+		return visitGroupCombinations(entry, localTime, data.Request.GroupBy, data.Request.DateGrouping, func(values []groupValue) error {
+			contributions++
+			if contributions > maximumSummaryContributions {
+				return errReportComplexity
+			}
+			parts := make([]string, len(values))
+			for index, value := range values {
+				parts[index] = value.Dimension + "=" + value.Key
+			}
+			key := strings.Join(parts, "\x1f")
+			if totals[key] == nil {
+				if len(totals) >= maximumSummaryGroups {
+					return errReportComplexity
+				}
+				totals[key] = &summaryRow{Values: append([]groupValue(nil), values...)}
+			}
+			totals[key].DurationSeconds += seconds
+			return nil
+		})
+	}
 	for _, entry := range data.Entries {
+		if entry.SourceType == "IMPORTED" {
+			date, err := time.ParseInLocation("2006-01-02", entry.ImportedDate, data.Request.Location)
+			if err != nil {
+				return nil, err
+			}
+			if err := add(entry, date, entry.DurationSeconds); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		for _, active := range entryIntervals(entry, data.Events[entry.ID], data.Request.Start.UTC(), data.Request.RangeEnd.UTC()) {
 			for _, segment := range splitAtMidnight(active, data.Request.Location) {
 				seconds := int64(segment.End.Sub(segment.Start).Seconds())
-				err := visitGroupCombinations(entry, segment.Start.In(data.Request.Location), data.Request.GroupBy, data.Request.DateGrouping, func(values []groupValue) error {
-					contributions++
-					if contributions > maximumSummaryContributions {
-						return errReportComplexity
-					}
-					parts := make([]string, len(values))
-					for index, value := range values {
-						parts[index] = value.Dimension + "=" + value.Key
-					}
-					key := strings.Join(parts, "\x1f")
-					if totals[key] == nil {
-						if len(totals) >= maximumSummaryGroups {
-							return errReportComplexity
-						}
-						copyValues := append([]groupValue(nil), values...)
-						totals[key] = &summaryRow{Values: copyValues}
-					}
-					totals[key].DurationSeconds += seconds
-					return nil
-				})
-				if err != nil {
+				if err := add(entry, segment.Start.In(data.Request.Location), seconds); err != nil {
 					return nil, err
 				}
 			}
@@ -566,10 +636,11 @@ func summarySortKey(row summaryRow) string {
 }
 
 func writeDetailedCSV(writer *csv.Writer, data reportData) {
-	_ = writer.Write([]string{"Member", "Project", "Ticket", "Ticket title", "Description", "Tags", "Source", "Start", "End", "Duration seconds", "Duration"})
+	_ = writer.Write([]string{"Member", "Project", "Ticket", "Ticket title", "Description", "Tags", "Source", "Entry date", "Start", "End", "Duration seconds", "Duration"})
 	for _, entry := range data.Entries {
 		seconds := data.Duration[entry.ID]
-		_ = writer.Write(safeCSVRecord([]string{entry.UserName, entry.ProjectName, strings.Join(entry.TicketReferences, ", "), strings.Join(entry.TicketTitles, ", "), entry.Description, strings.Join(entry.TagNames, ", "), entry.SourceType, entry.StartedAt.In(data.Request.Location).Format("2006-01-02 15:04:05 MST"), entry.EndedAt.In(data.Request.Location).Format("2006-01-02 15:04:05 MST"), strconv.FormatInt(seconds, 10), formatDuration(seconds)}))
+		start, end := reportEntryTimes(entry, data.Request.Location)
+		_ = writer.Write(safeCSVRecord([]string{entry.UserName, entry.ProjectName, strings.Join(entry.TicketReferences, ", "), strings.Join(entry.TicketTitles, ", "), entry.Description, strings.Join(entry.TagNames, ", "), entry.SourceType, reportEntryDate(entry, data.Request.Location), start, end, strconv.FormatInt(seconds, 10), formatDuration(seconds)}))
 	}
 }
 
@@ -687,7 +758,25 @@ func entryResponse(entry reportEntry, reportDuration int64) map[string]any {
 	for index, id := range entry.TicketIDs {
 		tickets = append(tickets, map[string]any{"id": id, "reference": entry.TicketReferences[index], "title": entry.TicketTitles[index]})
 	}
-	return map[string]any{"id": entry.ID, "organizationId": entry.OrganizationID, "userId": entry.UserID, "userName": entry.UserName, "projectId": entry.ProjectID, "projectName": entry.ProjectName, "description": entry.Description, "sourceType": entry.SourceType, "startedAt": entry.StartedAt, "endedAt": entry.EndedAt, "durationSeconds": entry.DurationSeconds, "reportDurationSeconds": reportDuration, "tickets": tickets, "tags": tags}
+	var startedAt, endedAt any
+	if entry.SourceType != "IMPORTED" {
+		startedAt, endedAt = entry.StartedAt, entry.EndedAt
+	}
+	return map[string]any{"id": entry.ID, "organizationId": entry.OrganizationID, "userId": entry.UserID, "userName": entry.UserName, "projectId": entry.ProjectID, "projectName": entry.ProjectName, "description": entry.Description, "sourceType": entry.SourceType, "entryDate": entry.ImportedDate, "startedAt": startedAt, "endedAt": endedAt, "durationSeconds": entry.DurationSeconds, "reportDurationSeconds": reportDuration, "tickets": tickets, "tags": tags}
+}
+
+func reportEntryTimes(entry reportEntry, location *time.Location) (string, string) {
+	if entry.SourceType == "IMPORTED" {
+		return "", ""
+	}
+	return entry.StartedAt.In(location).Format("2006-01-02 15:04:05 MST"), entry.EndedAt.In(location).Format("2006-01-02 15:04:05 MST")
+}
+
+func reportEntryDate(entry reportEntry, location *time.Location) string {
+	if entry.SourceType == "IMPORTED" {
+		return entry.ImportedDate
+	}
+	return entry.StartedAt.In(location).Format("2006-01-02")
 }
 
 func respond(writer http.ResponseWriter, status int, data any) {

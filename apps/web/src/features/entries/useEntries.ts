@@ -4,8 +4,16 @@ import type { CompletedEntryPage } from '../../types/domain'
 import { useWorkspace } from '../dashboard/WorkspaceContext'
 
 export function useEntries() {
-  const { organizationID, isAdmin, members, projects, user, entriesRevision, setMessage } =
-    useWorkspace()
+  const {
+    organizationID,
+    isAdmin,
+    members,
+    projects,
+    user,
+    entriesRevision,
+    notifyEntriesChanged,
+    setMessage,
+  } = useWorkspace()
   const [completedEntries, setCompletedEntries] = useState<CompletedEntryPage | null>(null)
   const [entryUserID, setEntryUserID] = useState('')
   const [entryDate, setEntryDate] = useState('')
@@ -83,5 +91,8 @@ export function useEntries() {
     user,
     selectedTimezone,
     entryOffset,
+    organizationID,
+    notifyEntriesChanged,
+    setMessage,
   }
 }

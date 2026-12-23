@@ -69,6 +69,11 @@ export function displayDate(date: string) {
     .format(new Date(Date.UTC(year, month - 1, day, 12)))
     .replace(/^Sep /, 'Sept ')
 }
+export function calendarDate(date: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '—'
+  const [year, month, day] = date.split('-')
+  return `${day}/${month}/${year}`
+}
 export function displayWeekRange(days: WeekSummary['days']) {
   return days.length
     ? `${displayDate(days[0].date)} - ${displayDate(days[days.length - 1].date)}`

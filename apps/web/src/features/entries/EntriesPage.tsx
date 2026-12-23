@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { useEntries } from './useEntries'
-import { entryDateTime, hoursMinutes } from '../../utils/time'
+import { ImportTimesheetModal } from './ImportTimesheetModal'
+import { calendarDate, entryDateTime, hoursMinutes } from '../../utils/time'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { EntryActionsMenu } from '../../components/ui/EntryActionsMenu'
 import { EntryDetailDialog } from './EntryDetailDialog'
@@ -25,8 +27,12 @@ export function EntriesPage() {
     user,
     selectedTimezone,
     entryOffset,
+    organizationID,
+    notifyEntriesChanged,
+    setMessage,
   } = useEntries()
   const detail = useEntryDetail()
+  const [importOpen, setImportOpen] = useState(false)
 
   return (
     <>
@@ -42,7 +48,14 @@ export function EntriesPage() {
                   : 'Find and update your completed work. Dates use your timezone.'}
             </p>
           </div>
-          <span className="count-chip">{loading ? '…' : (completedEntries?.total ?? 0)}</span>
+          <div className="row-actions">
+            {isAdmin && (
+              <button type="button" className="secondary" onClick={() => setImportOpen(true)}>
+                Import timesheet
+              </button>
+            )}
+            <span className="count-chip">{loading ? '…' : (completedEntries?.total ?? 0)}</span>
+          </div>
         </div>
         <div className="entry-filter-grid">
           {isAdmin && (
@@ -119,7 +132,7 @@ export function EntriesPage() {
                   <th scope="col">Member</th>
                   <th scope="col">Project</th>
                   <th scope="col">Tickets / tags</th>
-                  <th scope="col">Start</th>
+                  <th scope="col">Date / start</th>
                   <th scope="col">End</th>
                   <th scope="col">Duration</th>
                   <th scope="col">Actions</th>
@@ -130,7 +143,13 @@ export function EntriesPage() {
                   <tr key={entry.id}>
                     <th scope="row" className="entries-description">
                       <strong>{entry.description}</strong>
-                      <small>{entry.sourceType === 'TIMER' ? 'Timer' : 'Manual'}</small>
+                      <small>
+                        {entry.sourceType === 'TIMER'
+                          ? 'Timer'
+                          : entry.sourceType === 'IMPORTED'
+                            ? 'Imported · Quidlo'
+                            : 'Manual'}
+                      </small>
                     </th>
                     <td data-label="Member">
                       {entry.userName}
@@ -151,15 +170,23 @@ export function EntriesPage() {
                         </span>
                       )}
                     </td>
-                    <td data-label="Start" className="entries-timestamp">
-                      <time dateTime={entry.startedAt}>
-                        {entryDateTime(entry.startedAt, entry.timezone || selectedTimezone)}
-                      </time>
+                    <td data-label="Date / start" className="entries-timestamp">
+                      {entry.sourceType === 'IMPORTED' ? (
+                        calendarDate(entry.entryDate ?? '')
+                      ) : (
+                        <time dateTime={entry.startedAt ?? undefined}>
+                          {entryDateTime(entry.startedAt!, entry.timezone || selectedTimezone)}
+                        </time>
+                      )}
                     </td>
                     <td data-label="End" className="entries-timestamp">
-                      <time dateTime={entry.endedAt}>
-                        {entryDateTime(entry.endedAt, entry.timezone || selectedTimezone)}
-                      </time>
+                      {entry.sourceType === 'IMPORTED' ? (
+                        '—'
+                      ) : (
+                        <time dateTime={entry.endedAt ?? undefined}>
+                          {entryDateTime(entry.endedAt!, entry.timezone || selectedTimezone)}
+                        </time>
+                      )}
                     </td>
                     <td data-label="Duration" className="entries-duration">
                       {hoursMinutes(entry.durationSeconds)}
@@ -170,7 +197,7 @@ export function EntriesPage() {
                           description={entry.description}
                           onView={() => void detail.openEntryDetail(entry.id, 'view')}
                           onEdit={
-                            entry.userId === user.id
+                            entry.userId === user.id && entry.sourceType !== 'IMPORTED'
                               ? () => void detail.openEntryDetail(entry.id, 'edit')
                               : undefined
                           }
@@ -195,6 +222,23 @@ export function EntriesPage() {
                 : 'Completed timers and manual entries will appear here.'
             }
             compact
+          />
+        )}
+        {importOpen && (
+          <ImportTimesheetModal
+            organizationID={organizationID}
+            members={members}
+            projects={projects}
+            onClose={() => setImportOpen(false)}
+            onImported={(count) => {
+              setImportOpen(false)
+              notifyEntriesChanged()
+              setMessage(`Imported ${count} Quidlo entries.`, 'success')
+            }}
+            onChanged={(message) => {
+              notifyEntriesChanged()
+              setMessage(message, 'success')
+            }}
           />
         )}
         {completedEntries && completedEntries.total > completedEntries.limit && (

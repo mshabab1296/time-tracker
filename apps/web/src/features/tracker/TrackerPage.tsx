@@ -350,8 +350,14 @@ export function TrackerPage() {
                     {entry.ticketReferences.length ? ` · ${entry.ticketReferences.join(', ')}` : ''}
                   </small>
                   <small>
-                    {clockTime(new Date(entry.dayStartedAt), selectedTimezone)} –{' '}
-                    {dayEndClockTime(entry.dayEndedAt, selectedDate, selectedTimezone)}
+                    {entry.sourceType === 'IMPORTED' ? (
+                      `Imported from Quidlo · ${entry.entryDate ?? selectedDate} · time unavailable`
+                    ) : (
+                      <>
+                        {clockTime(new Date(entry.dayStartedAt!), selectedTimezone)} –{' '}
+                        {dayEndClockTime(entry.dayEndedAt!, selectedDate, selectedTimezone)}
+                      </>
+                    )}
                   </small>
                   {entry.tags.length > 0 && (
                     <span className="entry-tags">
@@ -367,7 +373,9 @@ export function TrackerPage() {
                     description={entry.description}
                     onView={() => void detail.openEntryDetail(entry.id, 'view')}
                     onEdit={
-                      readOnly ? undefined : () => void detail.openEntryDetail(entry.id, 'edit')
+                      readOnly || entry.sourceType === 'IMPORTED'
+                        ? undefined
+                        : () => void detail.openEntryDetail(entry.id, 'edit')
                     }
                   />
                 </span>

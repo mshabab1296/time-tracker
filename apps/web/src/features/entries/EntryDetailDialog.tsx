@@ -15,7 +15,7 @@ export function EntryDetailDialog({ detail }: { detail: ReturnType<typeof useEnt
       projects={projects}
       tags={tags}
       organizationID={organizationID}
-      canManage={entry.userId === user.id}
+      canManage={entry.userId === user.id && entry.sourceType !== 'IMPORTED'}
       onClose={detail.closeEntryDetail}
       onSave={(input) => void detail.saveCompletedEntry(input)}
       onSaveEvents={(events) => void detail.saveTimerEvents(events)}

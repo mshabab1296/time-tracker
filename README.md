@@ -12,20 +12,21 @@ Organization-based time tracking for teams: projects, tags, timers, and timeshee
 
 1. Copy `.env.example` to `.env`.
 2. Start PostgreSQL and local email capture: `docker compose -f deploy/compose/compose.yaml up -d`.
-3. From `apps/api`, apply migrations:
+3. From the repository root in PowerShell, run `./scripts/dev-api.ps1`. It reads `DATABASE_URL` from the environment or the root `.env`, applies pending migrations to the local database, then starts the API. Use `./scripts/dev-api.ps1 -MigrateOnly` to apply migrations without starting the API.
+4. In `apps/web`, run `pnpm install` then `pnpm dev`.
 
-   ```sh
-   go run -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@v4.17.1 \
-     -path ../../db/migrations -database "$DATABASE_URL" up
-   ```
+For a local webhook test with a public API tunnel, set `VITE_PUBLIC_API_ORIGIN` in `apps/web/.env.development.local` to the tunnel's HTTPS origin and restart the web dev server. The Jira Settings page will then display a complete callback URL. This setting is optional in same-origin deployments.
 
-4. In `apps/api`, run `go run ./cmd/api`.
-5. In `apps/web`, run `pnpm install` then `pnpm dev`.
+The local launcher accepts only a localhost PostgreSQL URL. Production migrations run separately with the migration-owner credential before the API is deployed; see [operations](docs/operations.md).
 
 Health endpoints: `http://localhost:8080/health/live` and `http://localhost:8080/health/ready`.
 For local verification and password-reset messages, open Mailpit at `http://localhost:8025`.
 
 Production deployments must use HTTPS and set `COOKIE_SECURE=true`.
+
+## Import a Quidlo timesheet
+
+After applying migrations, sign in as an organization Admin and open **Entries → Import timesheet**. Upload the Quidlo XLSX export, review the row count and sample, map each exported person and project to an existing member and project, then import. The importer skips Quidlo total and month rows and stores dated durations without inventing start or end times. Imported work appears in Tracker totals, Entries, Reports, and report downloads. Recent import batches can be removed from the same dialog. Exports containing tags are currently blocked until tag mapping is supported.
 
 ## Layout
 

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -331,9 +332,13 @@ func TestMultiTicketEntriesReportsAndDeletion(t *testing.T) {
 			t.Fatalf("%s CSV: %s", format, recorder.Body.String())
 		}
 		if format == "detailed" {
+			durationColumn := slices.Index(records[0], "Duration seconds")
+			if durationColumn < 0 {
+				t.Fatalf("CSV header=%v", records[0])
+			}
 			for _, row := range records[1:] {
-				if row[9] != "3600" {
-					t.Fatalf("CSV duration=%s", row[9])
+				if row[durationColumn] != "3600" {
+					t.Fatalf("CSV duration=%s", row[durationColumn])
 				}
 			}
 		}

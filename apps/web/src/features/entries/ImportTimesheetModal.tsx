@@ -46,6 +46,7 @@ export function ImportTimesheetModal({
   const [people, setPeople] = useState<Record<string, string>>({})
   const [projectMap, setProjectMap] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const [previewError, setPreviewError] = useState('')
   const [error, setError] = useState('')
   const [duplicateMessage, setDuplicateMessage] = useState('')
   const [batches, setBatches] = useState<ImportBatch[]>([])
@@ -89,6 +90,7 @@ export function ImportTimesheetModal({
   async function inspect() {
     if (!file) return
     setBusy(true)
+    setPreviewError('')
     setError('')
     setDuplicateMessage('')
     setPreview(null)
@@ -99,7 +101,7 @@ export function ImportTimesheetModal({
         `/organizations/${organizationID}/timesheet-imports/preview`,
         { method: 'POST', body },
       )
-      if (response.error) setError(response.error.message)
+      if (response.error) setPreviewError(response.error.message)
       else {
         setPreview(response.data)
         setPeople(
@@ -121,7 +123,7 @@ export function ImportTimesheetModal({
         )
       }
     } catch {
-      setError('Unable to preview the workbook.')
+      setPreviewError('Unable to preview the workbook.')
     } finally {
       setBusy(false)
     }
@@ -176,6 +178,7 @@ export function ImportTimesheetModal({
             onChange={(event) => {
               setFile(event.target.files?.[0] ?? null)
               setPreview(null)
+              setPreviewError('')
               setError('')
               setDuplicateMessage('')
             }}
@@ -193,9 +196,9 @@ export function ImportTimesheetModal({
         >
           Preview workbook
         </button>
-        {error && (
+        {previewError && (
           <p role="alert" className="import-timesheet-error">
-            {error}
+            {previewError}
           </p>
         )}
         {preview && (
@@ -324,6 +327,11 @@ export function ImportTimesheetModal({
           </section>
         )}
       </div>
+      {error && (
+        <p role="alert" className="import-timesheet-error">
+          {error}
+        </p>
+      )}
       {duplicateMessage && (
         <p role="alert" className="import-timesheet-error">
           {duplicateMessage} You can import only the new entries.

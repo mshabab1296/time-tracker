@@ -144,6 +144,13 @@ func TestQuidloImportPreviewReportsAndRemoval(t *testing.T) {
 	if err := json.Unmarshal(created.Body.Bytes(), &createdBody); err != nil {
 		t.Fatal(err)
 	}
+	var entryID uuid.UUID
+	if err := pool.QueryRow(context.Background(), `SELECT id FROM imported_time_entries WHERE import_id = $1`, createdBody.Data.ID).Scan(&entryID); err != nil {
+		t.Fatal(err)
+	}
+	if createdBody.Data.ID.Version() != 7 || entryID.Version() != 7 {
+		t.Fatalf("primary keys must be UUIDv7: import=%s entry=%s", createdBody.Data.ID, entryID)
+	}
 	times := timetracking.Handler{Database: pool}
 	day := call(times.TodayEntries, http.MethodGet, "/api/v1/time-entries/today?organizationId="+organizationID.String()+"&date=2026-12-01", false)
 	if day.Code != 200 || !bytes.Contains(day.Body.Bytes(), []byte(`"sourceType":"IMPORTED"`)) {

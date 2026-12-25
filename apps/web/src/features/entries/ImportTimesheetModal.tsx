@@ -5,7 +5,7 @@ import { ModalHeader } from '../../components/ui/ModalHeader'
 import { ModalFooter } from '../../components/ui/ModalFooter'
 import { SingleSelect } from '../../components/ui/SingleSelect'
 import type { Member, Project } from '../../types/domain'
-import { calendarDate, hoursMinutes } from '../../utils/time'
+import { calendarDate, entryCount, hoursMinutes } from '../../utils/time'
 
 type Preview = {
   rowCount: number
@@ -205,7 +205,7 @@ export function ImportTimesheetModal({
           <>
             <p>
               <strong>
-                {preview.rowCount} entries · {hoursMinutes(preview.totalDurationSeconds)}
+                {entryCount(preview.rowCount)} · {hoursMinutes(preview.totalDurationSeconds)}
               </strong>
             </p>
             {preview.duplicate && (
@@ -295,7 +295,7 @@ export function ImportTimesheetModal({
             {batches.map((batch) => (
               <div key={batch.id} className="import-timesheet-batch">
                 <span>
-                  {batch.source} · {batch.rowCount} entries ·{' '}
+                  {batch.source} · {entryCount(batch.rowCount)} ·{' '}
                   {new Date(batch.createdAt).toLocaleDateString('en-GB')}
                 </span>
                 {deletingID === batch.id ? (

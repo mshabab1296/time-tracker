@@ -125,7 +125,7 @@ func TestQuidloImportPreviewReportsAndRemoval(t *testing.T) {
 		t.Fatalf("re-exported workbook %d %s", again.Code, again.Body.String())
 	}
 	file = workbook(t, strings.Replace(sheet.String(), `</sheetData>`, strings.ReplaceAll(row3, `3"`, `4"`)+`</sheetData>`, 1))
-	if overlap := call(importer.Commit, http.MethodPost, base, true); overlap.Code != 409 || !strings.Contains(overlap.Body.String(), "DUPLICATE_ENTRIES") || !strings.Contains(overlap.Body.String(), "1 of 2 entries") {
+	if overlap := call(importer.Commit, http.MethodPost, base, true); overlap.Code != 409 || !strings.Contains(overlap.Body.String(), "DUPLICATE_ENTRIES") || !strings.Contains(overlap.Body.String(), "1 of 2 entries has already") {
 		t.Fatalf("overlapping workbook %d %s", overlap.Code, overlap.Body.String())
 	}
 	duplicates = "skip"

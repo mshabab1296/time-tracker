@@ -142,7 +142,11 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 		return
 	}
 	if skipped > 0 && request.FormValue("duplicates") != "skip" {
-		respondError(writer, 409, "DUPLICATE_ENTRIES", fmt.Sprintf("%d of %d entries have already been imported. Nothing was imported yet.", skipped, len(rows)))
+		verb := "have"
+		if skipped == 1 {
+			verb = "has"
+		}
+		respondError(writer, 409, "DUPLICATE_ENTRIES", fmt.Sprintf("%d of %d entries %s already been imported. Nothing was imported yet.", skipped, len(rows), verb))
 		return
 	}
 	importID, err := uuid.NewV7()

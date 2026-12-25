@@ -1132,6 +1132,7 @@ small,
 .report-layout {
   display: grid;
   gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
 }
 .analytics-grid {
   display: grid;
@@ -1397,6 +1398,10 @@ small,
 }
 .report-results {
   min-height: 18rem;
+}
+.report-results > .section-heading {
+  flex-wrap: wrap;
+  gap: 0.8rem;
 }
 .report-total {
   align-items: flex-end;
@@ -1908,6 +1913,7 @@ legend small {
     border: 0;
     display: block;
     min-width: 0;
+    overflow-wrap: anywhere;
     padding: 0;
   }
   .entries-table tbody th,
@@ -1967,6 +1973,20 @@ legend small {
   }
   .report-filter-grid {
     grid-template-columns: 1fr;
+  }
+  .report-results-tools {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .report-total {
+    justify-items: start;
+    min-width: 0;
+  }
+  .report-period {
+    white-space: normal;
+  }
+  .summary-results-table {
+    min-width: 0;
   }
   .entries-table tbody tr {
     grid-template-columns: 1fr;

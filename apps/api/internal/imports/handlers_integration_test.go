@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -144,6 +145,13 @@ func TestQuidloImportPreviewReportsAndRemoval(t *testing.T) {
 	if err := json.Unmarshal(created.Body.Bytes(), &createdBody); err != nil {
 		t.Fatal(err)
 	}
+	var entryID uuid.UUID
+	if err := pool.QueryRow(context.Background(), `SELECT id FROM imported_time_entries WHERE import_id = $1`, createdBody.Data.ID).Scan(&entryID); err != nil {
+		t.Fatal(err)
+	}
+	if createdBody.Data.ID.Version() != 7 || entryID.Version() != 7 {
+		t.Fatalf("primary keys must be UUIDv7: import=%s entry=%s", createdBody.Data.ID, entryID)
+	}
 	times := timetracking.Handler{Database: pool}
 	day := call(times.TodayEntries, http.MethodGet, "/api/v1/time-entries/today?organizationId="+organizationID.String()+"&date=2026-12-01", false)
 	if day.Code != 200 || !bytes.Contains(day.Body.Bytes(), []byte(`"sourceType":"IMPORTED"`)) {
@@ -172,6 +180,28 @@ func TestQuidloImportPreviewReportsAndRemoval(t *testing.T) {
 	store := call(report.Export, http.MethodGet, "/api/v1/reports/export?organizationId="+organizationID.String()+"&startDate=2026-12-01&endDate=2026-12-01&format=csv", false)
 	if store.Code != 200 || !bytes.Contains(store.Body.Bytes(), []byte(`Entry date,Start,End`)) || !bytes.Contains(store.Body.Bytes(), []byte(`IMPORTED,2026-12-01,,`)) {
 		t.Fatalf("csv export %d %s", store.Code, store.Body.String())
+	}
+	// Entries on one day keep the order of the source file. The rows are inserted
+	// out of order so neither insertion order nor ID order can pass by accident.
+	for _, sourceRow := range []int{6, 4, 7, 5} {
+		if _, err := pool.Exec(context.Background(), `INSERT INTO imported_time_entries (id, import_id, organization_id, user_id, project_id, entry_date, description, duration_seconds, source_row) VALUES ($1,$2,$3,$4,$5,'2026-12-01',$6,60,$7)`, uuid.Must(uuid.NewV7()), createdBody.Data.ID, organizationID, userID, projectID, "Row "+strconv.Itoa(sourceRow), sourceRow); err != nil {
+			t.Fatal(err)
+		}
+	}
+	query := "?organizationId=" + organizationID.String()
+	for name, response := range map[string]*httptest.ResponseRecorder{
+		"tracker": call(times.TodayEntries, http.MethodGet, "/api/v1/time-entries/today"+query+"&date=2026-12-01", false),
+		"entries": call(times.ListCompleted, http.MethodGet, "/api/v1/time-entries"+query, false),
+		"report":  call(report.Entries, http.MethodGet, "/api/v1/reports/entries"+query+"&startDate=2026-12-01&endDate=2026-12-01", false),
+	} {
+		position := -1
+		for _, description := range []string{"Investigating", "Row 4", "Row 5", "Row 6", "Row 7"} {
+			next := strings.Index(response.Body.String(), `"description":"`+description+`"`)
+			if next <= position {
+				t.Fatalf("%s is out of source order at %q: %s", name, description, response.Body.String())
+			}
+			position = next
+		}
 	}
 	request := httptest.NewRequest(http.MethodDelete, base+"/"+createdBody.Data.ID.String(), nil)
 	request.AddCookie(&http.Cookie{Name: "timetracker_session", Value: rawSession})

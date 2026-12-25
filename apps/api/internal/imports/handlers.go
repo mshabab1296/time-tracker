@@ -145,7 +145,11 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 		respondError(writer, 409, "DUPLICATE_ENTRIES", fmt.Sprintf("%d of %d entries have already been imported. Nothing was imported yet.", skipped, len(rows)))
 		return
 	}
-	importID := uuid.New()
+	importID, err := uuid.NewV7()
+	if err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to save the import.")
+		return
+	}
 	if _, err := tx.Exec(request.Context(), `INSERT INTO timesheet_imports (id, organization_id, source, file_sha256, imported_by, row_count) VALUES ($1, $2, 'QUIDLO', $3, $4, $5)`, importID, organizationID, hash, actorID, len(newRows)); err != nil {
 		respondError(writer, 500, "INTERNAL_ERROR", "Unable to save the import.")
 		return
@@ -158,7 +162,12 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 			respondError(writer, 500, "INTERNAL_ERROR", "Unable to save the import.")
 			return
 		}
-		values = append(values, []any{uuid.New(), importID, organizationID, people[row.Person], projects[row.Project], date, row.Description, row.DurationSeconds, row.SourceRow, row.Tags})
+		entryID, err := uuid.NewV7()
+		if err != nil {
+			respondError(writer, 500, "INTERNAL_ERROR", "Unable to save the import.")
+			return
+		}
+		values = append(values, []any{entryID, importID, organizationID, people[row.Person], projects[row.Project], date, row.Description, row.DurationSeconds, row.SourceRow, row.Tags})
 		total += row.DurationSeconds
 	}
 	// COPY keeps large imports to one round trip instead of one per row.

@@ -391,7 +391,7 @@ func (handler Handler) loadImportedEntries(request *http.Request, input reportRe
 		args = append(args, input.ProjectIDs)
 		filters = append(filters, fmt.Sprintf("ite.project_id = ANY($%d)", len(args)))
 	}
-	rows, err := handler.Database.Query(request.Context(), `SELECT ite.id, ite.organization_id, ite.user_id, u.name, ite.project_id, p.name, ite.description, ite.entry_date::text, ite.duration_seconds FROM imported_time_entries ite JOIN users u ON u.id = ite.user_id JOIN projects p ON p.id = ite.project_id WHERE `+strings.Join(filters, " AND ")+` ORDER BY ite.entry_date DESC, ite.id DESC LIMIT 10001`, args...)
+	rows, err := handler.Database.Query(request.Context(), `SELECT ite.id, ite.organization_id, ite.user_id, u.name, ite.project_id, p.name, ite.description, ite.entry_date::text, ite.duration_seconds FROM imported_time_entries ite JOIN users u ON u.id = ite.user_id JOIN projects p ON p.id = ite.project_id WHERE `+strings.Join(filters, " AND ")+` ORDER BY ite.entry_date DESC, ite.import_id DESC, ite.source_row LIMIT 10001`, args...)
 	if err != nil {
 		return nil, err
 	}

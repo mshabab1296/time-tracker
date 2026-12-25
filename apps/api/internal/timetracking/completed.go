@@ -83,7 +83,9 @@ func (handler Handler) ListCompleted(writer http.ResponseWriter, request *http.R
 		respondError(writer, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load completed entries.")
 		return
 	}
-	rows, err := handler.Database.Query(request.Context(), `SELECT * FROM (`+completedEntryQuery+` UNION ALL `+importedEntryQuery+`) listed ORDER BY entry_date DESC, started_at DESC NULLS LAST, id DESC LIMIT $6 OFFSET $7`, organizationID, userFilter, filters.ProjectID, filters.Date, filters.Search, limit, offset)
+	// Imported entries have no clock time, so entries on one day keep the order of
+	// their source file, newest import first.
+	rows, err := handler.Database.Query(request.Context(), `SELECT listed.* FROM (`+completedEntryQuery+` UNION ALL `+importedEntryQuery+`) listed LEFT JOIN imported_time_entries source ON source.id = listed.id ORDER BY listed.entry_date DESC, listed.started_at DESC NULLS LAST, source.import_id DESC, source.source_row, listed.id DESC LIMIT $6 OFFSET $7`, organizationID, userFilter, filters.ProjectID, filters.Date, filters.Search, limit, offset)
 	if err != nil {
 		respondError(writer, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load completed entries.")
 		return

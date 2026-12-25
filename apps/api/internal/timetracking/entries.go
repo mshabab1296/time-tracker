@@ -94,7 +94,7 @@ func (handler Handler) TodayEntries(writer http.ResponseWriter, request *http.Re
 		}
 		entries = append(entries, map[string]any{"id": item.id, "projectName": item.projectName, "ticketReferences": item.ticketReferences, "description": item.description, "startedAt": item.startedAt, "endedAt": item.endedAt, "dayStartedAt": dayStartedAt, "dayEndedAt": dayEndedAt, "durationSeconds": durationSeconds, "sourceType": item.sourceType, "tags": item.tags})
 	}
-	importedRows, err := handler.Database.Query(request.Context(), `SELECT ite.id, p.name, ite.description, ite.duration_seconds FROM imported_time_entries ite JOIN projects p ON p.id = ite.project_id WHERE ite.user_id = $1 AND ite.organization_id = $2 AND ite.entry_date = $3::date ORDER BY ite.id DESC`, userID, organizationID, dayStart.Format("2006-01-02"))
+	importedRows, err := handler.Database.Query(request.Context(), `SELECT ite.id, p.name, ite.description, ite.duration_seconds FROM imported_time_entries ite JOIN projects p ON p.id = ite.project_id WHERE ite.user_id = $1 AND ite.organization_id = $2 AND ite.entry_date = $3::date ORDER BY ite.import_id DESC, ite.source_row`, userID, organizationID, dayStart.Format("2006-01-02"))
 	if err != nil {
 		respondError(writer, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load completed entries.")
 		return

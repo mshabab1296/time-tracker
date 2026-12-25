@@ -25,7 +25,9 @@ export function TeamPage() {
               <div className="member-row" key={invitation.id}>
                 <span>
                   <strong>{invitation.organizationName}</strong>
-                  <small>Expires {new Date(invitation.expiresAt).toLocaleDateString()}</small>
+                  <small>
+                    Expires {new Date(invitation.expiresAt).toLocaleDateString('en-GB')}
+                  </small>
                 </span>
                 <span className="row-actions">
                   <button onClick={() => void decide(invitation, 'accept')}>Accept</button>

@@ -103,6 +103,9 @@ export function InvitationLanding({
               {error}
             </p>
           )}
+          <p>
+            <Link to="/">Continue to TimeTracker</Link>
+          </p>
         </>
       ) : error ? (
         <>

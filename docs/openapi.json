@@ -3696,6 +3696,14 @@
               }
             }
           },
+          "409": {
+            "description": "The invitation was sent to a different email address (INVITATION_ACCOUNT_MISMATCH)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Failure" }
+              }
+            }
+          },
           "default": {
             "description": "Response",
             "content": {

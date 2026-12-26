@@ -52,7 +52,7 @@ func (handler Handler) TodayEntries(writer http.ResponseWriter, request *http.Re
 		LEFT JOIN tags t ON t.id = tet.tag_id
 		WHERE te.user_id = $1 AND te.organization_id = $2 AND te.status = 'STOPPED' AND te.started_at < $4 AND te.ended_at > $3
 		GROUP BY te.id, p.name
-		ORDER BY te.started_at DESC`, userID, organizationID, dayStart, dayEnd)
+		ORDER BY te.started_at DESC, te.import_id DESC, te.id`, userID, organizationID, dayStart, dayEnd)
 	if err != nil {
 		respondError(writer, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load completed entries.")
 		return
@@ -92,30 +92,13 @@ func (handler Handler) TodayEntries(writer http.ResponseWriter, request *http.Re
 				return
 			}
 		}
+		if item.sourceType == "IMPORTED" {
+			// The stored clock time is a placeholder, so only the date is returned.
+			entries = append(entries, map[string]any{"id": item.id, "projectName": item.projectName, "ticketReferences": item.ticketReferences, "description": item.description, "entryDate": item.startedAt.In(location).Format("2006-01-02"), "startedAt": nil, "endedAt": nil, "dayStartedAt": nil, "dayEndedAt": nil, "durationSeconds": durationSeconds, "sourceType": item.sourceType, "tags": item.tags})
+			continue
+		}
 		entries = append(entries, map[string]any{"id": item.id, "projectName": item.projectName, "ticketReferences": item.ticketReferences, "description": item.description, "startedAt": item.startedAt, "endedAt": item.endedAt, "dayStartedAt": dayStartedAt, "dayEndedAt": dayEndedAt, "durationSeconds": durationSeconds, "sourceType": item.sourceType, "tags": item.tags})
 	}
-	importedRows, err := handler.Database.Query(request.Context(), `SELECT ite.id, p.name, ite.description, ite.duration_seconds FROM imported_time_entries ite JOIN projects p ON p.id = ite.project_id WHERE ite.user_id = $1 AND ite.organization_id = $2 AND ite.entry_date = $3::date ORDER BY ite.import_id DESC, ite.source_row`, userID, organizationID, dayStart.Format("2006-01-02"))
-	if err != nil {
-		respondError(writer, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load completed entries.")
-		return
-	}
-	for importedRows.Next() {
-		var id uuid.UUID
-		var projectName, description string
-		var durationSeconds int64
-		if err := importedRows.Scan(&id, &projectName, &description, &durationSeconds); err != nil {
-			importedRows.Close()
-			respondError(writer, 500, "INTERNAL_ERROR", "Unable to load completed entries.")
-			return
-		}
-		entries = append(entries, map[string]any{"id": id, "projectName": projectName, "ticketReferences": []string{}, "description": description, "entryDate": dayStart.Format("2006-01-02"), "startedAt": nil, "endedAt": nil, "dayStartedAt": nil, "dayEndedAt": nil, "durationSeconds": durationSeconds, "sourceType": "IMPORTED", "tags": []string{}})
-	}
-	if err := importedRows.Err(); err != nil {
-		importedRows.Close()
-		respondError(writer, 500, "INTERNAL_ERROR", "Unable to load completed entries.")
-		return
-	}
-	importedRows.Close()
 	respond(writer, http.StatusOK, entries)
 }
 
@@ -258,27 +241,6 @@ func (handler Handler) WeekSummary(writer http.ResponseWriter, request *http.Req
 		}
 		eventRows.Close()
 	}
-	importedRows, err := handler.Database.Query(request.Context(), `SELECT entry_date::text, SUM(duration_seconds) FROM imported_time_entries WHERE user_id = $1 AND organization_id = $2 AND entry_date >= $3::date AND entry_date < $4::date GROUP BY entry_date`, userID, organizationID, weekStart.Format("2006-01-02"), weekEnd.Format("2006-01-02"))
-	if err != nil {
-		respondError(writer, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load the weekly summary.")
-		return
-	}
-	for importedRows.Next() {
-		var date string
-		var seconds int64
-		if err := importedRows.Scan(&date, &seconds); err != nil {
-			importedRows.Close()
-			respondError(writer, 500, "INTERNAL_ERROR", "Unable to load the weekly summary.")
-			return
-		}
-		totals[date] += seconds
-	}
-	if err := importedRows.Err(); err != nil {
-		importedRows.Close()
-		respondError(writer, 500, "INTERNAL_ERROR", "Unable to load the weekly summary.")
-		return
-	}
-	importedRows.Close()
 	days := make([]map[string]any, 0, 7)
 	for day := weekStart; day.Before(weekEnd); day = day.AddDate(0, 0, 1) {
 		date := day.Format("2006-01-02")

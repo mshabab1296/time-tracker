@@ -79,6 +79,7 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 		return
 	}
 	people := make(map[string]uuid.UUID)
+	locations := make(map[uuid.UUID]*time.Location)
 	projects := make(map[string]uuid.UUID)
 	for _, row := range rows {
 		if _, exists := people[row.Person]; !exists {
@@ -87,12 +88,17 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 				respondError(writer, 400, "VALIDATION_ERROR", "Every source person needs a member mapping.")
 				return
 			}
-			var valid bool
-			err = handler.Database.QueryRow(request.Context(), `SELECT EXISTS(SELECT 1 FROM memberships WHERE organization_id = $1 AND user_id = $2)`, organizationID, id).Scan(&valid)
-			if err != nil || !valid {
+			var timezone string
+			err = handler.Database.QueryRow(request.Context(), `SELECT u.timezone FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.organization_id = $1 AND m.user_id = $2`, organizationID, id).Scan(&timezone)
+			if err != nil {
 				respondError(writer, 400, "VALIDATION_ERROR", "A mapped member does not belong to this organization.")
 				return
 			}
+			location, err := time.LoadLocation(timezone)
+			if err != nil {
+				location = time.UTC
+			}
+			locations[id] = location
 			people[row.Person] = id
 		}
 		if _, exists := projects[row.Project]; !exists {
@@ -161,7 +167,9 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 	var total int64
 	values := make([][]any, 0, len(newRows))
 	for _, row := range newRows {
-		date, err := time.Parse("2006-01-02", row.Date)
+		// Imported work has no clock time, so every entry starts at the member's midnight.
+		userID := people[row.Person]
+		startedAt, err := time.ParseInLocation("2006-01-02", row.Date, locations[userID])
 		if err != nil {
 			respondError(writer, 500, "INTERNAL_ERROR", "Unable to save the import.")
 			return
@@ -171,12 +179,12 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 			respondError(writer, 500, "INTERNAL_ERROR", "Unable to save the import.")
 			return
 		}
-		values = append(values, []any{entryID, importID, organizationID, people[row.Person], projects[row.Project], date, row.Description, row.DurationSeconds, row.SourceRow, row.Tags})
+		values = append(values, []any{entryID, organizationID, userID, projects[row.Project], row.Description, "IMPORTED", "STOPPED", startedAt, startedAt.Add(time.Duration(row.DurationSeconds) * time.Second), row.DurationSeconds, importID})
 		total += row.DurationSeconds
 	}
 	// COPY keeps large imports to one round trip instead of one per row.
-	columns := []string{"id", "import_id", "organization_id", "user_id", "project_id", "entry_date", "description", "duration_seconds", "source_row", "source_tags"}
-	if _, err := tx.CopyFrom(request.Context(), pgx.Identifier{"imported_time_entries"}, columns, pgx.CopyFromRows(values)); err != nil {
+	columns := []string{"id", "organization_id", "user_id", "project_id", "description", "source_type", "status", "started_at", "ended_at", "duration_seconds", "import_id"}
+	if _, err := tx.CopyFrom(request.Context(), pgx.Identifier{"time_entries"}, columns, pgx.CopyFromRows(values)); err != nil {
 		respondError(writer, 500, "INTERNAL_ERROR", "Unable to save the import.")
 		return
 	}
@@ -201,7 +209,7 @@ func withoutImportedRows(ctx context.Context, tx pgx.Tx, organizationID uuid.UUI
 	for _, row := range rows {
 		firstDate, lastDate = min(firstDate, row.Date), max(lastDate, row.Date)
 	}
-	stored, err := tx.Query(ctx, `SELECT user_id, project_id, entry_date::text, description, duration_seconds, COUNT(*) FROM imported_time_entries WHERE organization_id = $1 AND entry_date BETWEEN $2::text::date AND $3::text::date GROUP BY 1, 2, 3, 4, 5`, organizationID, firstDate, lastDate)
+	stored, err := tx.Query(ctx, `SELECT te.user_id, te.project_id, (te.started_at AT TIME ZONE u.timezone)::date::text, te.description, te.duration_seconds, COUNT(*) FROM time_entries te JOIN users u ON u.id = te.user_id WHERE te.organization_id = $1 AND te.source_type = 'IMPORTED' AND (te.started_at AT TIME ZONE u.timezone)::date BETWEEN $2::text::date AND $3::text::date GROUP BY 1, 2, 3, 4, 5`, organizationID, firstDate, lastDate)
 	if err != nil {
 		return nil, err
 	}

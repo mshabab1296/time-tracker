@@ -44,7 +44,7 @@ func TestQuidloImportPreviewReportsAndRemoval(t *testing.T) {
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO users (id, email, password_hash, name, timezone, email_verified_at) VALUES ($1, $2, 'unused', 'Import tester', 'UTC', now())`, []any{userID, "import-" + userID.String() + "@example.com"}},
+		{`INSERT INTO users (id, email, password_hash, name, timezone, email_verified_at) VALUES ($1, $2, 'unused', 'Import tester', 'Asia/Kolkata', now())`, []any{userID, "import-" + userID.String() + "@example.com"}},
 		{`INSERT INTO organizations (id, name, timezone) VALUES ($1, 'Import test', 'UTC')`, []any{organizationID}},
 		{`INSERT INTO memberships (id, organization_id, user_id, role) VALUES ($1,$2,$3,'ADMIN')`, []any{uuid.New(), organizationID, userID}},
 		{`INSERT INTO projects (id, organization_id, name) VALUES ($1,$2,'Mapped project')`, []any{projectID, organizationID}},
@@ -146,7 +146,7 @@ func TestQuidloImportPreviewReportsAndRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	var entryID uuid.UUID
-	if err := pool.QueryRow(context.Background(), `SELECT id FROM imported_time_entries WHERE import_id = $1`, createdBody.Data.ID).Scan(&entryID); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT id FROM time_entries WHERE import_id = $1`, createdBody.Data.ID).Scan(&entryID); err != nil {
 		t.Fatal(err)
 	}
 	if createdBody.Data.ID.Version() != 7 || entryID.Version() != 7 {
@@ -181,12 +181,42 @@ func TestQuidloImportPreviewReportsAndRemoval(t *testing.T) {
 	if store.Code != 200 || !bytes.Contains(store.Body.Bytes(), []byte(`Entry date,Start,End`)) || !bytes.Contains(store.Body.Bytes(), []byte(`IMPORTED,2026-12-01,,`)) {
 		t.Fatalf("csv export %d %s", store.Code, store.Body.String())
 	}
-	// Entries on one day keep the order of the source file. The rows are inserted
-	// out of order so neither insertion order nor ID order can pass by accident.
-	for _, sourceRow := range []int{6, 4, 7, 5} {
-		if _, err := pool.Exec(context.Background(), `INSERT INTO imported_time_entries (id, import_id, organization_id, user_id, project_id, entry_date, description, duration_seconds, source_row) VALUES ($1,$2,$3,$4,$5,'2026-12-01',$6,60,$7)`, uuid.Must(uuid.NewV7()), createdBody.Data.ID, organizationID, userID, projectID, "Row "+strconv.Itoa(sourceRow), sourceRow); err != nil {
-			t.Fatal(err)
+	// The placeholder time is the member's midnight and must not block real work.
+	var startsAtMidnight bool
+	if err := pool.QueryRow(context.Background(), `SELECT started_at = '2026-12-01 00:00 Asia/Kolkata'::timestamptz AND ended_at = started_at + INTERVAL '6960 seconds' FROM time_entries WHERE id = $1`, entryID).Scan(&startsAtMidnight); err != nil || !startsAtMidnight {
+		t.Fatalf("import must start at the member's midnight: %v %v", startsAtMidnight, err)
+	}
+	manualID := uuid.Must(uuid.NewV7())
+	if _, err := pool.Exec(context.Background(), `INSERT INTO time_entries (id, organization_id, user_id, project_id, description, source_type, status, started_at, ended_at, duration_seconds) VALUES ($1,$2,$3,$4,'Real work','MANUAL','STOPPED','2026-12-01 00:30 Asia/Kolkata','2026-12-01 01:00 Asia/Kolkata',1800)`, manualID, organizationID, userID, projectID); err != nil {
+		t.Fatalf("imported time must not block a manual entry: %v", err)
+	}
+	if _, err := pool.Exec(context.Background(), `DELETE FROM time_entries WHERE id = $1`, manualID); err != nil {
+		t.Fatal(err)
+	}
+	// Even the owner cannot edit or delete a single imported entry.
+	for method, action := range map[string]func(http.ResponseWriter, *http.Request){http.MethodPatch: times.UpdateCompleted, http.MethodDelete: times.DeleteCompleted} {
+		body := `{"projectId":"` + projectID.String() + `","ticketIds":[],"tagIds":[],"description":"Changed"}`
+		request := httptest.NewRequest(method, "/api/v1/time-entries/"+entryID.String()+"?organizationId="+organizationID.String(), strings.NewReader(body))
+		request.AddCookie(&http.Cookie{Name: "timetracker_session", Value: rawSession})
+		request.Header.Set("X-CSRF-Token", csrf)
+		request.Header.Set("Content-Type", "application/json")
+		request.SetPathValue("entryID", entryID.String())
+		recorder := httptest.NewRecorder()
+		action(recorder, request)
+		if recorder.Code != 403 || !strings.Contains(recorder.Body.String(), "IMPORTED_ENTRY_READ_ONLY") {
+			t.Fatalf("%s imported entry %d %s", method, recorder.Code, recorder.Body.String())
 		}
+	}
+	// Entries on one day keep the order of the source file, newest import first.
+	// They all share a start time, so only the tie-breakers decide the order.
+	var ordered strings.Builder
+	for row := 4; row <= 7; row++ {
+		ordered.WriteString(strings.ReplaceAll(strings.Replace(row3, "Investigating", "Row "+strconv.Itoa(row), 1), `3"`, strconv.Itoa(row)+`"`))
+	}
+	file = workbook(t, strings.Replace(sheet.String(), row3, ordered.String(), 1))
+	second := call(importer.Commit, http.MethodPost, base, true)
+	if second.Code != 201 {
+		t.Fatalf("second import %d %s", second.Code, second.Body.String())
 	}
 	query := "?organizationId=" + organizationID.String()
 	for name, response := range map[string]*httptest.ResponseRecorder{
@@ -195,7 +225,7 @@ func TestQuidloImportPreviewReportsAndRemoval(t *testing.T) {
 		"report":  call(report.Entries, http.MethodGet, "/api/v1/reports/entries"+query+"&startDate=2026-12-01&endDate=2026-12-01", false),
 	} {
 		position := -1
-		for _, description := range []string{"Investigating", "Row 4", "Row 5", "Row 6", "Row 7"} {
+		for _, description := range []string{"Row 4", "Row 5", "Row 6", "Row 7", "Investigating"} {
 			next := strings.Index(response.Body.String(), `"description":"`+description+`"`)
 			if next <= position {
 				t.Fatalf("%s is out of source order at %q: %s", name, description, response.Body.String())
@@ -214,7 +244,7 @@ func TestQuidloImportPreviewReportsAndRemoval(t *testing.T) {
 		t.Fatalf("remove %d %s", removed.Code, removed.Body.String())
 	}
 	listed = call(times.ListCompleted, http.MethodGet, "/api/v1/time-entries?organizationId="+organizationID.String(), false)
-	if listed.Code != 200 || !bytes.Contains(listed.Body.Bytes(), []byte(`"total":0`)) {
+	if listed.Code != 200 || !bytes.Contains(listed.Body.Bytes(), []byte(`"total":4`)) {
 		t.Fatalf("entries after removal %d %s", listed.Code, listed.Body.String())
 	}
 }

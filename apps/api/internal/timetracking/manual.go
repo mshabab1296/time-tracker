@@ -123,7 +123,7 @@ func entryOverlapsExcept(request *http.Request, tx pgx.Tx, userID, excludedEntry
 	var entryID uuid.UUID
 	err := tx.QueryRow(request.Context(), `
 		SELECT id FROM time_entries
-		WHERE user_id = $1 AND id <> $2 AND started_at < $4 AND (ended_at IS NULL OR ended_at > $3)
+		WHERE user_id = $1 AND id <> $2 AND source_type <> 'IMPORTED' AND started_at < $4 AND (ended_at IS NULL OR ended_at > $3)
 		LIMIT 1 FOR UPDATE`, userID, excludedEntryID, startedAt, endedAt).Scan(&entryID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil

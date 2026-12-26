@@ -142,12 +142,15 @@ func ParseQuidloXLSX(data []byte) ([]Row, error) {
 			return nil, fmt.Errorf("row %d has an invalid date", rowNumber)
 		}
 		hours, err := strconv.ParseFloat(values[3], 64)
-		if err != nil || math.IsNaN(hours) || math.IsInf(hours, 0) || hours <= 0 || hours > 24*366 {
+		if err != nil || math.IsNaN(hours) || math.IsInf(hours, 0) || hours <= 0 {
 			return nil, fmt.Errorf("row %d has an invalid decimal-hour duration", rowNumber)
 		}
 		minutes := int64(math.Round(hours * 60))
 		if minutes < 1 {
 			return nil, fmt.Errorf("row %d duration rounds to zero minutes", rowNumber)
+		}
+		if minutes > 24*60 {
+			return nil, fmt.Errorf("row %d has more than 24 hours", rowNumber)
 		}
 		if values[2] == "" || values[5] == "" || values[4] == "" || len([]rune(values[4])) > 200 {
 			return nil, fmt.Errorf("row %d needs a person, project, and task of at most 200 characters", rowNumber)

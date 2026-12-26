@@ -88,7 +88,7 @@ func renderJSON(data reportData, summary []summaryRow, grouped bool) ([]byte, er
 		mode = "detailed"
 		entries := make([]map[string]any, 0, len(data.Entries))
 		for _, entry := range data.Entries {
-			entries = append(entries, entryResponse(entry, data.Duration[entry.ID]))
+			entries = append(entries, entryResponse(entry, data.Duration[entry.ID], data.Request.Location))
 		}
 		items = entries
 	}

@@ -72,3 +72,13 @@ func TestParseQuidloXLSXRejectsWrongColumns(t *testing.T) {
 		t.Fatal("expected header validation error")
 	}
 }
+
+func TestParseQuidloXLSXLimitsRowsToOneDay(t *testing.T) {
+	sheet := `<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>month</t></is></c><c r="B1" t="inlineStr"><is><t>date</t></is></c><c r="C1" t="inlineStr"><is><t>person</t></is></c><c r="D1" t="inlineStr"><is><t>duration</t></is></c><c r="E1" t="inlineStr"><is><t>tasks</t></is></c><c r="F1" t="inlineStr"><is><t>project</t></is></c><c r="G1" t="inlineStr"><is><t>tags</t></is></c></row><row r="2"><c r="B2" t="inlineStr"><is><t>2026-12-01</t></is></c><c r="C2" t="inlineStr"><is><t>Jane</t></is></c><c r="D2"><v>HOURS</v></c><c r="E2" t="inlineStr"><is><t>Work</t></is></c><c r="F2" t="inlineStr"><is><t>Core</t></is></c></row></sheetData></worksheet>`
+	if _, err := ParseQuidloXLSX(workbook(t, strings.Replace(sheet, "HOURS", "24", 1))); err != nil {
+		t.Fatalf("24 hours must be accepted: %v", err)
+	}
+	if _, err := ParseQuidloXLSX(workbook(t, strings.Replace(sheet, "HOURS", "24.02", 1))); err == nil || !strings.Contains(err.Error(), "more than 24 hours") {
+		t.Fatalf("more than 24 hours must be rejected: %v", err)
+	}
+}

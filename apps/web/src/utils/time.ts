@@ -6,6 +6,9 @@ export function duration(seconds: number) {
 export function hoursMinutes(seconds: number) {
   return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`
 }
+export function entryCount(count: number) {
+  return `${count} ${count === 1 ? 'entry' : 'entries'}`
+}
 export function parseDurationMinutes(value: string): number | null {
   const match = value.trim().match(/^(?:(\d+)\s*h\s*)?(?:(\d+)\s*m)?$/i)
   if (!match || (!match[1] && !match[2])) return null

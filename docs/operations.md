@@ -72,9 +72,9 @@ The rehearsal also applies `scripts/runtime-grants.sql` to a disposable no-login
 
 ## Quidlo timesheet import
 
-Apply migration `000011_timesheet_imports` before using this feature. In Entries, an organization Admin selects **Import timesheet**, uploads a Quidlo `.xlsx` export, previews the count and sample rows, and maps every source person and project to an existing member and project. The upload is limited to 5 MB and 10,000 work rows. An exact workbook re-upload returns a duplicate error. If a different workbook contains entries that were already imported, the import stops with a count and offers to import only the new entries. The modal lists recent batches; removing a batch deletes all of its imported rows. Exported tags are currently unsupported and block import. The workbook is processed in memory and is not stored on the server.
+Apply migrations `000011_timesheet_imports` and `000012_imports_in_time_entries` before using this feature. Migration `000012` deletes earlier imports, so import those workbooks again. In Entries, an organization Admin selects **Import timesheet**, uploads a Quidlo `.xlsx` export, previews the count and sample rows, and maps every source person and project to an existing member and project. The upload is limited to 5 MB and 10,000 work rows. An exact workbook re-upload returns a duplicate error. If a different workbook contains entries that were already imported, the import stops with a count and offers to import only the new entries. The modal lists recent batches; removing a batch deletes all of its imported rows. Exported tags are currently unsupported and block import. The workbook is processed in memory and is not stored on the server.
 
-Imported durations are date-only historical totals. If a source report lacks start/end times, do not fabricate them. The source date remains fixed when report timezone selection changes. Reapply `scripts/runtime-grants.sql` for a separate runtime DB role after migration.
+Imported durations are date-only historical totals. They are stored from midnight in the member's timezone, but those placeholder times are never shown or exported. The date can move by a day if the member's timezone changes later or a report uses a different timezone. Reapply `scripts/runtime-grants.sql` for a separate runtime DB role after migration.
 
 ## Incident response
 

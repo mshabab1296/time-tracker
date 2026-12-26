@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useEntries } from './useEntries'
 import { ImportTimesheetModal } from './ImportTimesheetModal'
-import { calendarDate, entryDateTime, hoursMinutes } from '../../utils/time'
+import { calendarDate, entryCount, entryDateTime, hoursMinutes } from '../../utils/time'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { EntryActionsMenu } from '../../components/ui/EntryActionsMenu'
 import { EntryDetailDialog } from './EntryDetailDialog'
@@ -233,7 +233,7 @@ export function EntriesPage() {
             onImported={(count) => {
               setImportOpen(false)
               notifyEntriesChanged()
-              setMessage(`Imported ${count} Quidlo entries.`, 'success')
+              setMessage(`Imported ${entryCount(count)} from Quidlo.`, 'success')
             }}
             onChanged={(message) => {
               notifyEntriesChanged()

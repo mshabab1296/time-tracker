@@ -10,30 +10,49 @@ type Preview = {
   totalDurationSeconds: number
   people: string[]
   projects: string[]
+  tags: string[]
   rows: {
     sourceRow: number
     date: string
     person: string
     project: string
     description: string
+    tags: string
     durationSeconds: number
   }[]
   page: number
   pageSize: number
   duplicate: boolean
-  hasSourceTags: boolean
 }
 
 type ImportBatch = { id: string; rowCount: number; createdAt: string }
 
 export function ImportTimesheetPage() {
   const navigate = useNavigate()
-  const { organizationID, isAdmin, members, projects, notifyEntriesChanged, setMessage } =
-    useWorkspace()
+  const {
+    organizationID,
+    isAdmin,
+    members,
+    projects,
+    tags,
+    loadResources,
+    notifyEntriesChanged,
+    setMessage,
+  } = useWorkspace()
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
+  const [pageInput, setPageInput] = useState('1')
   const [people, setPeople] = useState<Record<string, string>>({})
   const [projectMap, setProjectMap] = useState<Record<string, string>>({})
+  const [tagMap, setTagMap] = useState<Record<string, string>>({})
+  const tagByName = new Map(tags.map((tag) => [tag.name.toLowerCase(), tag.id]))
+  const projectByName = new Map(projects.map((project) => [project.name.toLowerCase(), project.id]))
+  function defaultMapping(name: string, byName: Map<string, string>) {
+    return (
+      byName.get(name.toLowerCase()) ??
+      (new TextEncoder().encode(name).length <= 100 ? 'create' : '')
+    )
+  }
   const [busy, setBusy] = useState(false)
   const [previewError, setPreviewError] = useState('')
   const [error, setError] = useState('')
@@ -99,7 +118,13 @@ export function ImportTimesheetPage() {
       if (response.error) setPreviewError(response.error.message)
       else {
         setPreview(response.data)
+        setPageInput(String(response.data.page))
         if (page === undefined) {
+          setTagMap(
+            Object.fromEntries(
+              response.data.tags.map((name) => [name, defaultMapping(name, tagByName)]),
+            ),
+          )
           setPeople(
             Object.fromEntries(
               response.data.people.map((name) => [
@@ -111,11 +136,7 @@ export function ImportTimesheetPage() {
           )
           setProjectMap(
             Object.fromEntries(
-              response.data.projects.map((name) => [
-                name,
-                projects.find((project) => project.name.toLowerCase() === name.toLowerCase())?.id ??
-                  '',
-              ]),
+              response.data.projects.map((name) => [name, defaultMapping(name, projectByName)]),
             ),
           )
         }
@@ -137,7 +158,7 @@ export function ImportTimesheetPage() {
     setDuplicateMessage('')
     const body = new FormData()
     body.append('file', file)
-    body.append('mapping', JSON.stringify({ people, projects: projectMap }))
+    body.append('mapping', JSON.stringify({ people, projects: projectMap, tags: tagMap }))
     if (skipDuplicates) body.append('duplicates', 'skip')
     try {
       const response = await api<{ rowCount: number }>(
@@ -147,6 +168,14 @@ export function ImportTimesheetPage() {
       if (response.error?.code === 'DUPLICATE_ENTRIES') setDuplicateMessage(response.error.message)
       else if (response.error) setError(response.error.message)
       else {
+        if (
+          Object.values(tagMap).includes('create') ||
+          Object.values(projectMap).includes('create')
+        ) {
+          void loadResources().catch(() =>
+            setMessage('Refresh the page to see newly created projects and tags.'),
+          )
+        }
         notifyEntriesChanged()
         setMessage(`Imported ${entryCount(response.data.rowCount)}.`, 'success')
         navigate('/entries')
@@ -158,10 +187,11 @@ export function ImportTimesheetPage() {
     }
   }
 
+  const pageCount = preview ? Math.ceil(preview.rowCount / preview.pageSize) : 0
   const ready =
     !!preview &&
     !preview.duplicate &&
-    !preview.hasSourceTags &&
+    preview.tags.every((name) => tagMap[name]) &&
     preview.people.every((name) => people[name]) &&
     preview.projects.every((name) => projectMap[name])
 
@@ -213,7 +243,7 @@ export function ImportTimesheetPage() {
           <div className="section-heading">
             <div>
               <h2>Preview and map entries</h2>
-              <p>Review every page, then match source people and projects to this workspace.</p>
+              <p>Review every page, then match people, projects and tags to this workspace.</p>
             </div>
             <strong>
               {entryCount(preview.rowCount)} · {hoursMinutes(preview.totalDurationSeconds)}
@@ -222,12 +252,6 @@ export function ImportTimesheetPage() {
           {preview.duplicate && (
             <p role="alert" className="import-timesheet-error">
               This workbook was already imported.
-            </p>
-          )}
-          {preview.hasSourceTags && (
-            <p role="alert" className="import-timesheet-error">
-              This workbook contains tags. Tag mapping is not supported yet, so it cannot be
-              imported.
             </p>
           )}
           <h3>Map people</h3>
@@ -251,25 +275,68 @@ export function ImportTimesheetPage() {
             ))}
           </div>
           <h3>Map projects</h3>
+          <p className="muted">
+            Importing creates unmatched projects by default and assigns each new project to the
+            members who logged time on it. You can also select an existing project.
+          </p>
           <div className="import-timesheet-mapping">
             {preview.projects.map((name) => (
               <label key={name}>
                 {name}
                 <SingleSelect
                   label={`Project for ${name}`}
+                  disabled={busy}
                   value={projectMap[name] ?? ''}
                   onValueChange={(value) => {
                     setProjectMap((previous) => ({ ...previous, [name]: value }))
+                    setError('')
                     setDuplicateMessage('')
                   }}
                   options={[
                     { value: '', label: 'Select project' },
                     ...projects.map((project) => ({ value: project.id, label: project.name })),
+                    ...(defaultMapping(name, projectByName) === 'create'
+                      ? [{ value: 'create', label: `Create “${name}”` }]
+                      : []),
                   ]}
                 />
               </label>
             ))}
           </div>
+          {preview.tags.length > 0 && (
+            <>
+              <h3>Map tags</h3>
+              <p className="muted">
+                Importing creates unmatched tags by default. You can map them to existing tags or
+                ignore them. Choices apply to every page.
+              </p>
+              <div className="import-timesheet-mapping">
+                {preview.tags.map((name) => (
+                  <label key={name}>
+                    {name}
+                    <SingleSelect
+                      label={`Tag for ${name}`}
+                      value={tagMap[name] ?? ''}
+                      disabled={busy}
+                      onValueChange={(value) => {
+                        setTagMap((previous) => ({ ...previous, [name]: value }))
+                        setDuplicateMessage('')
+                        setError('')
+                      }}
+                      options={[
+                        { value: '', label: 'Select tag' },
+                        ...tags.map((tag) => ({ value: tag.id, label: tag.name })),
+                        ...(defaultMapping(name, tagByName) === 'create'
+                          ? [{ value: 'create', label: `Create “${name}”` }]
+                          : []),
+                        { value: 'ignore', label: 'Ignore this tag' },
+                      ]}
+                    />
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
           <h3>Workbook entries</h3>
           <div className="import-timesheet-sample">
             <table>
@@ -281,6 +348,7 @@ export function ImportTimesheetPage() {
                   <th scope="col">Person</th>
                   <th scope="col">Project</th>
                   <th scope="col">Task</th>
+                  {preview.tags.length > 0 && <th scope="col">Source tags</th>}
                   <th scope="col">Duration</th>
                 </tr>
               </thead>
@@ -291,14 +359,23 @@ export function ImportTimesheetPage() {
                     <td>{calendarDate(row.date)}</td>
                     <td>{row.person}</td>
                     <td>{row.project}</td>
-                    <td>{row.description}</td>
+                    <td className="import-timesheet-task">{row.description}</td>
+                    {preview.tags.length > 0 && <td>{row.tags || '—'}</td>}
                     <td>{hoursMinutes(row.durationSeconds)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <div className="pagination">
+          <div className="pagination import-timesheet-pagination">
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy || preview.page === 1}
+              onClick={() => void inspect(1)}
+            >
+              First
+            </button>
             <button
               type="button"
               className="secondary"
@@ -319,6 +396,42 @@ export function ImportTimesheetPage() {
             >
               Next
             </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy || preview.page >= pageCount}
+              onClick={() => void inspect(pageCount)}
+            >
+              Last
+            </button>
+            {pageCount > 1 && (
+              <form
+                className="import-timesheet-page-jump"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  const page = Number(pageInput)
+                  if (!busy && page !== preview.page) void inspect(page)
+                }}
+              >
+                <label>
+                  Page
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={pageCount}
+                    required
+                    readOnly={busy}
+                    value={pageInput}
+                    onChange={(event) => setPageInput(event.target.value)}
+                  />
+                </label>
+                <span>of {pageCount}</span>
+                <button className="secondary" disabled={busy}>
+                  Go
+                </button>
+              </form>
+            )}
           </div>
           {previewError && (
             <p role="alert" className="import-timesheet-error">

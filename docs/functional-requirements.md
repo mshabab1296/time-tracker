@@ -184,11 +184,11 @@ TimeTracker is an organization-based application for recording working time and 
 
 ## 8. Historical timesheet import
 
-1. An organization Admin can open a dedicated import page, preview a supported XLSX timesheet in pages, map each source person and project to an existing organization member and project, then import all work rows in one transaction. The first supported layout is the Quidlo XLSX export format.
+1. An organization Admin can open a dedicated import page, preview a supported XLSX timesheet in pages, map each person to an existing member and each project to an existing or new project, then import all work rows in one transaction. Project names match regardless of case. Unmatched names default to Create up to 100 UTF-8 bytes. Only newly created projects receive assignments, one for each regular member with imported work on that project. The first supported layout is the Quidlo XLSX export format.
 2. Whole-period totals and month headings are excluded. Decimal-hour durations are rounded per row to the nearest minute. A row of more than 24 hours is rejected.
 3. Imported work is dated historical time. It has no start or end clock time and is read only in the entry detail view. It contributes to Tracker day/week totals, Entries, Reports, analytics, and downloads.
 4. The same workbook cannot be imported twice into one organization. Entries already imported (same member, project, date, description, and duration) are detected even when they arrive in a different workbook; the Admin is warned and may import only the new entries. An Admin can remove an entire import batch to correct a mapping mistake.
-5. Workbooks containing source tags are rejected until tag mapping is supported, so tags are never silently discarded. Product-facing labels are provider-neutral.
+5. The Admin maps each source tag to a workspace tag, creates it using its source name, or explicitly ignores it. Case-insensitive matches are preselected. Unmatched tags default to Create unless the name exceeds 100 UTF-8 bytes, in which case the Admin must map or ignore the tag. Choices apply to all pages. Product-facing labels are provider-neutral.
 
 ## 9. Out of Scope for V1
 

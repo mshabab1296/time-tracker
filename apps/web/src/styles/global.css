@@ -2230,6 +2230,21 @@ legend small {
   border-bottom: 1px solid var(--color-divider);
   padding: 0.65rem 0;
 }
+.import-timesheet-task {
+  overflow-wrap: anywhere;
+}
+.import-timesheet-pagination {
+  flex-wrap: wrap;
+}
+.import-timesheet-page-jump,
+.import-timesheet-page-jump label {
+  align-items: center;
+  display: flex;
+  gap: 0.5rem;
+}
+.import-timesheet-page-jump input {
+  width: 5rem;
+}
 .import-timesheet-actions {
   display: flex;
   align-items: center;

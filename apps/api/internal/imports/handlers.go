@@ -26,6 +26,7 @@ const previewPageSize = 20
 type mapping struct {
 	People   map[string]string `json:"people"`
 	Projects map[string]string `json:"projects"`
+	Tags     map[string]string `json:"tags"`
 }
 
 func (handler Handler) Preview(writer http.ResponseWriter, request *http.Request) {
@@ -49,12 +50,14 @@ func (handler Handler) Preview(writer http.ResponseWriter, request *http.Request
 	people := map[string]bool{}
 	projects := map[string]bool{}
 	var total int64
-	var hasTags bool
+	tags := map[string]bool{}
 	for _, row := range rows {
 		people[row.Person] = true
 		projects[row.Project] = true
 		total += row.DurationSeconds
-		hasTags = hasTags || row.Tags != ""
+		for _, name := range sourceTags(row.Tags) {
+			tags[name] = true
+		}
 	}
 	personNames := sortedKeys(people)
 	projectNames := sortedKeys(projects)
@@ -63,7 +66,7 @@ func (handler Handler) Preview(writer http.ResponseWriter, request *http.Request
 		respondError(writer, 500, "INTERNAL_ERROR", "Unable to check the import.")
 		return
 	}
-	respond(writer, 200, map[string]any{"source": "QUIDLO", "rowCount": len(rows), "totalDurationSeconds": total, "people": personNames, "projects": projectNames, "rows": previewRows(rows, page), "page": page, "pageSize": previewPageSize, "duplicate": duplicate, "hasSourceTags": hasTags})
+	respond(writer, 200, map[string]any{"source": "QUIDLO", "rowCount": len(rows), "totalDurationSeconds": total, "people": personNames, "projects": projectNames, "rows": previewRows(rows, page), "page": page, "pageSize": previewPageSize, "duplicate": duplicate, "hasSourceTags": len(tags) > 0, "tags": sortedKeys(tags)})
 }
 
 func previewRows(rows []Row, page int) []Row {
@@ -87,20 +90,15 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 	if !ok {
 		return
 	}
-	for _, row := range rows {
-		if row.Tags != "" {
-			respondError(writer, 422, "UNSUPPORTED_SOURCE_TAGS", "This workbook contains tags. Tag mapping is not supported yet, so no rows were imported.")
-			return
-		}
-	}
 	var selected mapping
 	if err := json.Unmarshal([]byte(request.FormValue("mapping")), &selected); err != nil {
-		respondError(writer, 400, "VALIDATION_ERROR", "Map each person and project before importing.")
+		respondError(writer, 400, "VALIDATION_ERROR", "Map each person, project and tag before importing.")
 		return
 	}
 	people := make(map[string]uuid.UUID)
 	locations := make(map[uuid.UUID]*time.Location)
 	projects := make(map[string]uuid.UUID)
+	var projectNamesToCreate []string
 	for _, row := range rows {
 		if _, exists := people[row.Person]; !exists {
 			id, err := uuid.Parse(selected.People[row.Person])
@@ -122,6 +120,15 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 			people[row.Person] = id
 		}
 		if _, exists := projects[row.Project]; !exists {
+			if selected.Projects[row.Project] == "create" {
+				if len(row.Project) > 100 {
+					respondError(writer, 400, "VALIDATION_ERROR", "Map project names longer than 100 bytes to an existing project.")
+					return
+				}
+				projectNamesToCreate = append(projectNamesToCreate, row.Project)
+				projects[row.Project] = uuid.Nil // Resolve inside the import transaction.
+				continue
+			}
 			id, err := uuid.Parse(selected.Projects[row.Project])
 			if err != nil || id == uuid.Nil {
 				respondError(writer, 400, "VALIDATION_ERROR", "Every source project needs a project mapping.")
@@ -157,6 +164,11 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 		respondError(writer, 409, "IMPORT_ALREADY_EXISTS", "This workbook has already been imported into this organization.")
 		return
 	}
+	createdProjects, err := createImportProjects(request.Context(), tx, organizationID, actorID, projectNamesToCreate, projects)
+	if err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to create import projects.")
+		return
+	}
 	newRows, err := withoutImportedRows(request.Context(), tx, organizationID, rows, people, projects)
 	if err != nil {
 		respondError(writer, 500, "INTERNAL_ERROR", "Unable to check the import.")
@@ -175,6 +187,19 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 		respondError(writer, 409, "DUPLICATE_ENTRIES", fmt.Sprintf("%d of %d entries %s already been imported. Nothing was imported yet.", skipped, len(rows), verb))
 		return
 	}
+	tagIDs, message, err := resolveTags(request.Context(), tx, organizationID, actorID, newRows, selected.Tags)
+	if err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to save import tags.")
+		return
+	}
+	if message != "" {
+		respondError(writer, 422, "INVALID_TAG_MAPPING", message)
+		return
+	}
+	if err := assignImportProjects(request.Context(), tx, organizationID, actorID, newRows, people, projects, createdProjects); err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to assign import projects.")
+		return
+	}
 	importID, err := uuid.NewV7()
 	if err != nil {
 		respondError(writer, 500, "INTERNAL_ERROR", "Unable to save the import.")
@@ -186,7 +211,8 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 	}
 	var total int64
 	values := make([][]any, 0, len(newRows))
-	for _, row := range newRows {
+	var links [][]any
+	for i, row := range newRows {
 		// Imported work has no clock time, so every entry starts at the member's midnight.
 		userID := people[row.Person]
 		startedAt, err := time.ParseInLocation("2006-01-02", row.Date, locations[userID])
@@ -200,6 +226,9 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 			return
 		}
 		values = append(values, []any{entryID, organizationID, userID, projects[row.Project], row.Description, "IMPORTED", "STOPPED", startedAt, startedAt.Add(time.Duration(row.DurationSeconds) * time.Second), row.DurationSeconds, importID})
+		for _, tagID := range tagIDs[i] {
+			links = append(links, []any{entryID, tagID})
+		}
 		total += row.DurationSeconds
 	}
 	// COPY keeps large imports to one round trip instead of one per row.
@@ -207,6 +236,12 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 	if _, err := tx.CopyFrom(request.Context(), pgx.Identifier{"time_entries"}, columns, pgx.CopyFromRows(values)); err != nil {
 		respondError(writer, 500, "INTERNAL_ERROR", "Unable to save the import.")
 		return
+	}
+	if len(links) > 0 {
+		if _, err := tx.CopyFrom(request.Context(), pgx.Identifier{"time_entry_tags"}, []string{"time_entry_id", "tag_id"}, pgx.CopyFromRows(links)); err != nil {
+			respondError(writer, 500, "INTERNAL_ERROR", "Unable to save import tags.")
+			return
+		}
 	}
 	if err := tx.Commit(request.Context()); err != nil {
 		respondError(writer, 500, "INTERNAL_ERROR", "Unable to save the import.")

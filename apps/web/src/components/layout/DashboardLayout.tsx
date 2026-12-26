@@ -16,6 +16,7 @@ export function DashboardLayout({
   notice,
   children,
   headingAction,
+  headingOverride,
   onOrganizationChange,
   onDismissNotice,
   onLogout,
@@ -28,6 +29,7 @@ export function DashboardLayout({
   notice: Notice | null
   children: ReactNode
   headingAction?: ReactNode
+  headingOverride?: { title: string; description: string }
   onOrganizationChange: (id: string) => void
   onDismissNotice: () => void
   onLogout: () => void
@@ -42,7 +44,7 @@ export function DashboardLayout({
             title: 'Create your organization',
             description: 'Set up a workspace to start tracking time with your team.',
           }
-    : pages[page]
+    : (headingOverride ?? pages[page])
 
   return (
     <div className="dashboard-shell">

@@ -1,7 +1,6 @@
-import { useState } from 'react'
+import { Link } from 'react-router'
 import { useEntries } from './useEntries'
-import { ImportTimesheetModal } from './ImportTimesheetModal'
-import { calendarDate, entryCount, entryDateTime, hoursMinutes } from '../../utils/time'
+import { calendarDate, entryDateTime, hoursMinutes } from '../../utils/time'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { EntryActionsMenu } from '../../components/ui/EntryActionsMenu'
 import { EntryDetailDialog } from './EntryDetailDialog'
@@ -27,12 +26,8 @@ export function EntriesPage() {
     user,
     selectedTimezone,
     entryOffset,
-    organizationID,
-    notifyEntriesChanged,
-    setMessage,
   } = useEntries()
   const detail = useEntryDetail()
-  const [importOpen, setImportOpen] = useState(false)
 
   return (
     <>
@@ -50,9 +45,9 @@ export function EntriesPage() {
           </div>
           <div className="row-actions">
             {isAdmin && (
-              <button type="button" className="secondary" onClick={() => setImportOpen(true)}>
+              <Link className="button secondary" to="/entries/import">
                 Import timesheet
-              </button>
+              </Link>
             )}
             <span className="count-chip">{loading ? '…' : (completedEntries?.total ?? 0)}</span>
           </div>
@@ -147,7 +142,7 @@ export function EntriesPage() {
                         {entry.sourceType === 'TIMER'
                           ? 'Timer'
                           : entry.sourceType === 'IMPORTED'
-                            ? 'Imported · Quidlo'
+                            ? 'Imported'
                             : 'Manual'}
                       </small>
                     </th>
@@ -222,23 +217,6 @@ export function EntriesPage() {
                 : 'Completed timers and manual entries will appear here.'
             }
             compact
-          />
-        )}
-        {importOpen && (
-          <ImportTimesheetModal
-            organizationID={organizationID}
-            members={members}
-            projects={projects}
-            onClose={() => setImportOpen(false)}
-            onImported={(count) => {
-              setImportOpen(false)
-              notifyEntriesChanged()
-              setMessage(`Imported ${entryCount(count)} from Quidlo.`, 'success')
-            }}
-            onChanged={(message) => {
-              notifyEntriesChanged()
-              setMessage(message, 'success')
-            }}
           />
         )}
         {completedEntries && completedEntries.total > completedEntries.limit && (

@@ -2567,11 +2567,11 @@
     },
     "/api/v1/organizations/{organizationID}/timesheet-imports/preview": {
       "post": {
-        "summary": "Preview a Quidlo XLSX import (organization admins only)",
+        "summary": "Preview a supported XLSX timesheet import (organization admins only)",
         "operationId": "previewTimesheetImport",
         "security": [{"sessionCookie": []}],
         "parameters": [{"name": "organizationID", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
-        "requestBody": {"required": true, "content": {"multipart/form-data": {"schema": {"type": "object", "required": ["file"], "properties": {"file": {"type": "string", "format": "binary"}}}}}},
+        "requestBody": {"required": true, "content": {"multipart/form-data": {"schema": {"type": "object", "required": ["file"], "properties": {"file": {"type": "string", "format": "binary"}, "page": {"type": "integer", "minimum": 1, "maximum": 500, "default": 1, "description": "Page of preview rows, 20 rows per page."}}}}}},
         "responses": {
           "200": {"description": "Parsed work rows, distinct source people/projects, and duplicate status", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "error", "meta"], "properties": {"data": {"type": "object", "additionalProperties": true}, "error": {"type": "null"}, "meta": {"type": "object"}}}}}},
           "400": {"description": "Invalid workbook", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}},
@@ -2591,7 +2591,7 @@
         }
       },
       "post": {
-        "summary": "Import dated Quidlo work with explicit member and project mappings",
+        "summary": "Import dated work with explicit member and project mappings",
         "operationId": "commitTimesheetImport",
         "security": [{"sessionCookie": []}],
         "parameters": [{"name": "organizationID", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],

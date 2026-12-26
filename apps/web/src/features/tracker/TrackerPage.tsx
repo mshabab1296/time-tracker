@@ -1,5 +1,12 @@
 import { useTracker } from './useTracker'
-import { dateInTimezone, duration, hoursMinutes, weekDay, displayDate } from '../../utils/time'
+import {
+  calendarDate,
+  dateInTimezone,
+  duration,
+  hoursMinutes,
+  weekDay,
+  displayDate,
+} from '../../utils/time'
 import { IconButton } from '../../components/ui/IconButton'
 import { ModalHeader } from '../../components/ui/ModalHeader'
 import { Modal } from '../../components/ui/Modal'
@@ -351,7 +358,7 @@ export function TrackerPage() {
                   </small>
                   <small>
                     {entry.sourceType === 'IMPORTED' ? (
-                      `Imported from Quidlo · ${entry.entryDate ?? selectedDate} · time unavailable`
+                      `Imported · ${calendarDate(entry.entryDate ?? selectedDate)} · time unavailable`
                     ) : (
                       <>
                         {clockTime(new Date(entry.dayStartedAt!), selectedTimezone)} –{' '}

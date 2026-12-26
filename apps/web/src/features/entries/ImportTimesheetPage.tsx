@@ -41,6 +41,7 @@ export function ImportTimesheetPage() {
   } = useWorkspace()
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
+  const [pageInput, setPageInput] = useState('1')
   const [people, setPeople] = useState<Record<string, string>>({})
   const [projectMap, setProjectMap] = useState<Record<string, string>>({})
   const [tagMap, setTagMap] = useState<Record<string, string>>({})
@@ -110,6 +111,7 @@ export function ImportTimesheetPage() {
       if (response.error) setPreviewError(response.error.message)
       else {
         setPreview(response.data)
+        setPageInput(String(response.data.page))
         if (page === undefined) {
           setTagMap(
             Object.fromEntries(
@@ -179,6 +181,7 @@ export function ImportTimesheetPage() {
     }
   }
 
+  const pageCount = preview ? Math.ceil(preview.rowCount / preview.pageSize) : 0
   const ready =
     !!preview &&
     !preview.duplicate &&
@@ -342,7 +345,7 @@ export function ImportTimesheetPage() {
                     <td>{calendarDate(row.date)}</td>
                     <td>{row.person}</td>
                     <td>{row.project}</td>
-                    <td>{row.description}</td>
+                    <td className="import-timesheet-task">{row.description}</td>
                     {preview.tags.length > 0 && <td>{row.tags || '—'}</td>}
                     <td>{hoursMinutes(row.durationSeconds)}</td>
                   </tr>
@@ -350,7 +353,15 @@ export function ImportTimesheetPage() {
               </tbody>
             </table>
           </div>
-          <div className="pagination">
+          <div className="pagination import-timesheet-pagination">
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy || preview.page === 1}
+              onClick={() => void inspect(1)}
+            >
+              First
+            </button>
             <button
               type="button"
               className="secondary"
@@ -371,6 +382,42 @@ export function ImportTimesheetPage() {
             >
               Next
             </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy || preview.page >= pageCount}
+              onClick={() => void inspect(pageCount)}
+            >
+              Last
+            </button>
+            {pageCount > 1 && (
+              <form
+                className="import-timesheet-page-jump"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  const page = Number(pageInput)
+                  if (!busy && page !== preview.page) void inspect(page)
+                }}
+              >
+                <label>
+                  Page
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={pageCount}
+                    required
+                    readOnly={busy}
+                    value={pageInput}
+                    onChange={(event) => setPageInput(event.target.value)}
+                  />
+                </label>
+                <span>of {pageCount}</span>
+                <button className="secondary" disabled={busy}>
+                  Go
+                </button>
+              </form>
+            )}
           </div>
           {previewError && (
             <p role="alert" className="import-timesheet-error">

@@ -98,6 +98,7 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 	people := make(map[string]uuid.UUID)
 	locations := make(map[uuid.UUID]*time.Location)
 	projects := make(map[string]uuid.UUID)
+	var projectNamesToCreate []string
 	for _, row := range rows {
 		if _, exists := people[row.Person]; !exists {
 			id, err := uuid.Parse(selected.People[row.Person])
@@ -119,6 +120,15 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 			people[row.Person] = id
 		}
 		if _, exists := projects[row.Project]; !exists {
+			if selected.Projects[row.Project] == "create" {
+				if len(row.Project) > 100 {
+					respondError(writer, 400, "VALIDATION_ERROR", "Map project names longer than 100 bytes to an existing project.")
+					return
+				}
+				projectNamesToCreate = append(projectNamesToCreate, row.Project)
+				projects[row.Project] = uuid.Nil // Resolve inside the import transaction.
+				continue
+			}
 			id, err := uuid.Parse(selected.Projects[row.Project])
 			if err != nil || id == uuid.Nil {
 				respondError(writer, 400, "VALIDATION_ERROR", "Every source project needs a project mapping.")
@@ -154,6 +164,11 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 		respondError(writer, 409, "IMPORT_ALREADY_EXISTS", "This workbook has already been imported into this organization.")
 		return
 	}
+	createdProjects, err := createImportProjects(request.Context(), tx, organizationID, actorID, projectNamesToCreate, projects)
+	if err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to create import projects.")
+		return
+	}
 	newRows, err := withoutImportedRows(request.Context(), tx, organizationID, rows, people, projects)
 	if err != nil {
 		respondError(writer, 500, "INTERNAL_ERROR", "Unable to check the import.")
@@ -179,6 +194,10 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 	}
 	if message != "" {
 		respondError(writer, 422, "INVALID_TAG_MAPPING", message)
+		return
+	}
+	if err := assignImportProjects(request.Context(), tx, organizationID, actorID, newRows, people, projects, createdProjects); err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to assign import projects.")
 		return
 	}
 	importID, err := uuid.NewV7()

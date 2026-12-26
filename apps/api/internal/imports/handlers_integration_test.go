@@ -30,6 +30,8 @@ func TestQuidloImportPreviewReportsAndRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
+	memberA, memberB := uuid.New(), uuid.New()
+	defer pool.Exec(context.Background(), `DELETE FROM users WHERE id IN ($1,$2)`, memberA, memberB)
 	organizationID, userID, projectID, sessionID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	defer func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM timesheet_imports WHERE organization_id = $1`, organizationID)
@@ -323,5 +325,52 @@ func TestQuidloImportPreviewReportsAndRemoval(t *testing.T) {
 			t.Fatal(rec.Body.String())
 		}
 		checkLinks(0)
+	})
+
+	t.Run("create projects and assign only their contributors", func(t *testing.T) {
+		ctx := context.Background()
+		for _, id := range []uuid.UUID{memberA, memberB} {
+			if _, err := pool.Exec(ctx, `INSERT INTO users (id,email,password_hash,name,timezone,email_verified_at)
+				VALUES ($1,$2,'unused','Contributor','UTC',now())`, id, id.String()+"@example.com"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `INSERT INTO memberships (id,organization_id,user_id,role) VALUES ($1,$2,$3,'MEMBER')`, uuid.New(), organizationID, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var work strings.Builder
+		choices := mapping{People: map[string]string{"A": memberA.String(), "B": memberB.String(), "Admin": userID.String()}, Projects: map[string]string{}}
+		for i, pair := range [][2]string{{"A", "Shared"}, {"A", "Shared"}, {"B", "SHARED"}, {"B", "Solo"}, {"Admin", "Solo"}, {"A", "Mapped project"}} {
+			choices.Projects[pair[1]] = "create"
+			work.WriteString(strings.NewReplacer("Source person", pair[0], "Source project", pair[1], `3"`, strconv.Itoa(i+3)+`"`).Replace(row3))
+		}
+		mappingJSON, _ = json.Marshal(choices)
+		xml := strings.Replace(sheet.String(), row3, work.String(), 1)
+		file = workbook(t, strings.Replace(xml, `</row></sheetData>`, `<c r="G8" t="inlineStr"><is><t>Missing</t></is></c></row></sheetData>`, 1))
+		if failed := call(importer.Commit, http.MethodPost, base, true); failed.Code != 422 {
+			t.Fatalf("invalid tags: %d %s", failed.Code, failed.Body.String())
+		}
+		var count int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM projects WHERE organization_id=$1`, organizationID).Scan(&count); err != nil || count != 1 {
+			t.Fatalf("failed import left projects: %d %v", count, err)
+		}
+		file = workbook(t, xml)
+		result := call(importer.Commit, http.MethodPost, base, true)
+		if result.Code != 201 || json.Unmarshal(result.Body.Bytes(), &createdBody) != nil {
+			t.Fatalf("project import: %d %s", result.Code, result.Body.String())
+		}
+		var correct int
+		err := pool.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE
+			(lower(p.name)='shared' AND a.user_id IN ($2,$3)) OR (p.name='Solo' AND a.user_id=$3))
+			FROM projects p JOIN project_assignments a ON a.project_id=p.id WHERE p.organization_id=$1`, organizationID, memberA, memberB).Scan(&count, &correct)
+		if err != nil || count != 3 || correct != 3 {
+			t.Fatalf("assignments: %d correct of %d: %v", correct, count, err)
+		}
+		request.SetPathValue("importID", createdBody.Data.ID.String())
+		rec := httptest.NewRecorder()
+		importer.Delete(rec, request)
+		if rec.Code != 200 {
+			t.Fatal(rec.Body.String())
+		}
 	})
 }

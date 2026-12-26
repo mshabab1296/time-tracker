@@ -46,6 +46,13 @@ export function ImportTimesheetPage() {
   const [projectMap, setProjectMap] = useState<Record<string, string>>({})
   const [tagMap, setTagMap] = useState<Record<string, string>>({})
   const tagByName = new Map(tags.map((tag) => [tag.name.toLowerCase(), tag.id]))
+  const projectByName = new Map(projects.map((project) => [project.name.toLowerCase(), project.id]))
+  function defaultMapping(name: string, byName: Map<string, string>) {
+    return (
+      byName.get(name.toLowerCase()) ??
+      (new TextEncoder().encode(name).length <= 100 ? 'create' : '')
+    )
+  }
   const [busy, setBusy] = useState(false)
   const [previewError, setPreviewError] = useState('')
   const [error, setError] = useState('')
@@ -115,7 +122,7 @@ export function ImportTimesheetPage() {
         if (page === undefined) {
           setTagMap(
             Object.fromEntries(
-              response.data.tags.map((name) => [name, tagByName.get(name.toLowerCase()) ?? '']),
+              response.data.tags.map((name) => [name, defaultMapping(name, tagByName)]),
             ),
           )
           setPeople(
@@ -129,11 +136,7 @@ export function ImportTimesheetPage() {
           )
           setProjectMap(
             Object.fromEntries(
-              response.data.projects.map((name) => [
-                name,
-                projects.find((project) => project.name.toLowerCase() === name.toLowerCase())?.id ??
-                  '',
-              ]),
+              response.data.projects.map((name) => [name, defaultMapping(name, projectByName)]),
             ),
           )
         }
@@ -165,9 +168,12 @@ export function ImportTimesheetPage() {
       if (response.error?.code === 'DUPLICATE_ENTRIES') setDuplicateMessage(response.error.message)
       else if (response.error) setError(response.error.message)
       else {
-        if (Object.values(tagMap).includes('create')) {
+        if (
+          Object.values(tagMap).includes('create') ||
+          Object.values(projectMap).includes('create')
+        ) {
           void loadResources().catch(() =>
-            setMessage('Refresh the page to see newly created tags.'),
+            setMessage('Refresh the page to see newly created projects and tags.'),
           )
         }
         notifyEntriesChanged()
@@ -269,20 +275,29 @@ export function ImportTimesheetPage() {
             ))}
           </div>
           <h3>Map projects</h3>
+          <p className="muted">
+            Importing creates unmatched projects by default and assigns each new project to the
+            members who logged time on it. You can also select an existing project.
+          </p>
           <div className="import-timesheet-mapping">
             {preview.projects.map((name) => (
               <label key={name}>
                 {name}
                 <SingleSelect
                   label={`Project for ${name}`}
+                  disabled={busy}
                   value={projectMap[name] ?? ''}
                   onValueChange={(value) => {
                     setProjectMap((previous) => ({ ...previous, [name]: value }))
+                    setError('')
                     setDuplicateMessage('')
                   }}
                   options={[
                     { value: '', label: 'Select project' },
                     ...projects.map((project) => ({ value: project.id, label: project.name })),
+                    ...(defaultMapping(name, projectByName) === 'create'
+                      ? [{ value: 'create', label: `Create “${name}”` }]
+                      : []),
                   ]}
                 />
               </label>
@@ -292,8 +307,8 @@ export function ImportTimesheetPage() {
             <>
               <h3>Map tags</h3>
               <p className="muted">
-                Choose a workspace tag, create one using the source name, or ignore it. Choices
-                apply to every page.
+                Importing creates unmatched tags by default. You can map them to existing tags or
+                ignore them. Choices apply to every page.
               </p>
               <div className="import-timesheet-mapping">
                 {preview.tags.map((name) => (
@@ -311,8 +326,7 @@ export function ImportTimesheetPage() {
                       options={[
                         { value: '', label: 'Select tag' },
                         ...tags.map((tag) => ({ value: tag.id, label: tag.name })),
-                        ...(!tagByName.has(name.toLowerCase()) &&
-                        new TextEncoder().encode(name).length <= 100
+                        ...(defaultMapping(name, tagByName) === 'create'
                           ? [{ value: 'create', label: `Create “${name}”` }]
                           : []),
                         { value: 'ignore', label: 'Ignore this tag' },

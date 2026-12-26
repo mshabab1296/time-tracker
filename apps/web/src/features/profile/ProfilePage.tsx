@@ -6,7 +6,7 @@ import { useWorkspace } from '../dashboard/WorkspaceContext'
 import { timezoneOptions } from '../settings/timezoneOptions'
 
 export function ProfilePage() {
-  const { user, setUser, setMessage } = useWorkspace()
+  const { user, setUser, setMessage, loadResources } = useWorkspace()
   const [name, setName] = useState(user.name)
   const [timezone, setTimezone] = useState(user.timezone)
   const [saving, setSaving] = useState(false)
@@ -30,6 +30,8 @@ export function ProfilePage() {
       else {
         setUser(result.data)
         setMessage('Profile saved.')
+        // The member list also shows this name.
+        void loadResources().catch(() => {})
       }
     } catch {
       setMessage('Unable to save your profile. Please try again.', 'error')

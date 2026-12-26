@@ -130,5 +130,13 @@ export type ReportAnalytics = {
 }
 export type WeekSummary = { weekStart: string; days: { date: string; durationSeconds: number }[] }
 export type Page =
-  'tracker' | 'entries' | 'reports' | 'projects' | 'tickets' | 'tags' | 'team' | 'settings'
+  | 'tracker'
+  | 'entries'
+  | 'reports'
+  | 'projects'
+  | 'tickets'
+  | 'tags'
+  | 'team'
+  | 'settings'
+  | 'profile'
 export type RenameTarget = { kind: 'projects' | 'tags'; resource: Project | Tag }

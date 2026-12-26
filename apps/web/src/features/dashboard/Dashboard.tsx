@@ -4,6 +4,7 @@ import { DashboardLayout } from '../../components/layout/DashboardLayout'
 import { SingleSelect } from '../../components/ui/SingleSelect'
 import type { Page, User } from '../../types/domain'
 import { EntriesPage } from '../entries/EntriesPage'
+import { ProfilePage } from '../profile/ProfilePage'
 import { ProjectsPage } from '../projects/ProjectsPage'
 import { ReportsPage } from '../reports/ReportsPage'
 import { SettingsPage } from '../settings/SettingsPage'
@@ -23,6 +24,7 @@ const pageComponents = {
   tags: TagsPage,
   team: TeamPage,
   settings: SettingsPage,
+  profile: ProfilePage,
 }
 
 function DashboardContent() {
@@ -103,10 +105,16 @@ function DashboardContent() {
         </Routes>
       ) : (
         <>
-          {pathname !== '/settings' && pathname !== '/team' && (
+          {pathname !== '/settings' && pathname !== '/team' && pathname !== '/profile' && (
             <Navigate to={incoming.length ? '/team' : '/settings'} replace />
           )}
-          {pathname === '/team' ? <TeamPage /> : <SettingsPage setup />}
+          {pathname === '/team' ? (
+            <TeamPage />
+          ) : pathname === '/profile' ? (
+            <ProfilePage />
+          ) : (
+            <SettingsPage setup />
+          )}
         </>
       )}
     </DashboardLayout>

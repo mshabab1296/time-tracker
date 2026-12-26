@@ -1,14 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '../../api/client'
-import type { Organization, User } from '../../types/domain'
+import type { Organization } from '../../types/domain'
 import { useWorkspace } from '../dashboard/WorkspaceContext'
 
 export function useSettings() {
   const navigate = useNavigate()
   const {
-    user,
-    setUser,
     organization,
     organizationID,
     isAdmin,
@@ -16,27 +14,11 @@ export function useSettings() {
     selectOrganization,
     setMessage,
   } = useWorkspace()
-  const [profileName, setProfileName] = useState(user.name)
-  const [profileTimezone, setProfileTimezone] = useState(user.timezone)
-
   const [organizationName, setOrganizationName] = useState('')
 
   const [organizationTimezone, setOrganizationTimezone] = useState('')
 
   const [newOrganizationName, setNewOrganizationName] = useState('')
-
-  async function saveProfile(event: FormEvent) {
-    event.preventDefault()
-    const result = await api<User>('/profile', {
-      method: 'PATCH',
-      body: JSON.stringify({ name: profileName, timezone: profileTimezone }),
-    })
-    if (result.error) setMessage(result.error.message, 'error')
-    else {
-      setUser(result.data)
-      setMessage('Profile saved.')
-    }
-  }
 
   async function saveOrganization(event: FormEvent) {
     event.preventDefault()
@@ -77,12 +59,6 @@ export function useSettings() {
     }
   }, [organization])
   return {
-    saveProfile,
-    profileName,
-    setProfileName,
-    profileTimezone,
-    setProfileTimezone,
-    user,
     isAdmin,
     saveOrganization,
     organizationName,

@@ -3,6 +3,7 @@ import { NavLink } from 'react-router'
 import { pages } from '../../app/navigation'
 import { Toast } from '../ui/Toast'
 import { SingleSelect } from '../ui/SingleSelect'
+import { AccountMenu } from './AccountMenu'
 import type { Organization, Page, User } from '../../types/domain'
 import type { Notice } from '../../types/notice'
 
@@ -35,10 +36,12 @@ export function DashboardLayout({
   const pageDetails = isOrganizationSetup
     ? page === 'team'
       ? { title: 'Your invitations', description: 'Join an organization that invited you.' }
-      : {
-          title: 'Create your organization',
-          description: 'Set up a workspace to start tracking time with your team.',
-        }
+      : page === 'profile'
+        ? pages.profile
+        : {
+            title: 'Create your organization',
+            description: 'Set up a workspace to start tracking time with your team.',
+          }
     : pages[page]
 
   return (
@@ -51,7 +54,7 @@ export function DashboardLayout({
         <nav aria-label="Primary navigation">
           {(isOrganizationSetup
             ? (['team', 'settings'] as Page[])
-            : (Object.keys(pages) as Page[])
+            : (Object.keys(pages).filter((item) => item !== 'profile') as Page[])
           ).map((item) => (
             <NavLink
               to={`/${item}`}
@@ -87,12 +90,7 @@ export function DashboardLayout({
               />
             </label>
           )}
-          <div className="topbar-user">
-            <span>{user.name}</span>
-            <button className="ghost" onClick={onLogout}>
-              Log out
-            </button>
-          </div>
+          <AccountMenu user={user} onLogout={onLogout} />
         </header>
         <main className="page-content">
           <div className="page-heading">

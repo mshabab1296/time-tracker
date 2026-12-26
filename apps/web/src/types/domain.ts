@@ -87,6 +87,27 @@ export type CompletedEntryPage = {
 export type CompletedEntryDetail = CompletedEntryItem & {
   events: { type: 'START' | 'PAUSE' | 'RESUME' | 'STOP'; occurredAt: string }[]
 }
+export type SplitSource = {
+  id: string
+  sourceType: 'TIMER' | 'MANUAL'
+  status: 'RUNNING' | 'PAUSED' | 'STOPPED'
+  timezone: string
+  projectId: string
+  projectName: string
+  description: string
+  startedAt: string
+  endedAt: string | null
+  durationSeconds: number
+  updatedAt: string
+}
+export type SplitPart = {
+  id?: string
+  status: 'RUNNING' | 'PAUSED' | 'STOPPED'
+  startedAt: string
+  endedAt: string | null
+  durationSeconds: number
+}
+export type SplitPreview = { first: SplitPart; second: SplitPart; asOf: string }
 export type ReportEntryItem = CompletedEntryItem & { reportDurationSeconds: number }
 export type ReportPage = {
   items: ReportEntryItem[]

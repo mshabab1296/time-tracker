@@ -272,6 +272,14 @@ A transaction locks the connection, then inserts or finds the organization ticke
 
 Ticket reads and selection require current organization membership. A Member may create tickets and edit or delete only tickets whose `created_by_user_id` matches their authenticated user ID, while they remain a member. An Admin may create, edit, or delete any ticket in their organization. The linked-entry deletion restriction applies to both roles. Ticket creation, edits, and deletion shall be audited with the existing audit mechanism. Authorization shall be checked by the Go service against current membership, role, and creator ID; ownership alone shall not grant access after membership removal.
 
+### LLD-45 Splitting an entry
+
+`GET /api/v1/time-entries/{entryID}/split` returns the current entry or active timer with its `updatedAt`. `POST .../split/preview` returns both parts without saving. `POST .../split` saves them. All three require the entry owner; imported entries return `403 IMPORTED_ENTRY_READ_ONLY`. Preview and save share one planning function, which works on the timer-event history (or the single start/end range of a manual entry), so they cannot disagree. An unusable split point returns `400 INVALID_SPLIT`.
+
+Both POST requests send `expectedUpdatedAt`; a different stored value returns `409 TIME_ENTRY_CHANGED`. This also makes a repeated save safe, because the first save changes the value. For a running timer the preview returns `asOf`, and the save sends it back so a new-task duration counts back from the moment the user confirmed.
+
+The save runs in one transaction under the per-user advisory lock and a row lock. It first stops and shortens the original, which keeps its ID, then inserts the new entry, so the overlap constraint and the single-active-timer index hold throughout. Timer events are divided between the parts and renumbered, adding a `STOP` to the first part and a `START` to the second. The original is audited as `TIME_ENTRY_SPLIT`, with the new entry's ID and the changed status and end time, and the new entry as `TIME_ENTRY_CREATED`.
+
 ## 17. Historical timesheet imports
 
 ### LLD-44 Timesheet import and date-only entries

@@ -82,3 +82,39 @@ export function displayWeekRange(days: WeekSummary['days']) {
     ? `${displayDate(days[0].date)} - ${displayDate(days[days.length - 1].date)}`
     : 'Current week'
 }
+/** Converts a wall-clock value such as 2026-03-10T14:30 in a timezone to an instant. */
+export function zonedDateTime(value: string, timezone: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null
+  const wall = Date.parse(`${value}:00Z`)
+  if (Number.isNaN(wall)) return null
+  // The offset depends on the instant, so correct a second time near clock changes.
+  let instant = wall - timezoneOffset(wall, timezone)
+  instant = wall - timezoneOffset(instant, timezone)
+  return new Date(instant)
+}
+function timezoneOffset(instant: number, timezone: string) {
+  const values = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+    .formatToParts(new Date(instant))
+    .reduce<Record<string, string>>((result, part) => ({ ...result, [part.type]: part.value }), {})
+  const wall = Date.parse(
+    `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}:${values.second}Z`,
+  )
+  return wall - Math.floor(instant / 1000) * 1000
+}
+/** Finds the first time a clock value such as 14:30 occurs at or after an instant. */
+export function clockTimeAfter(value: string, after: Date, timezone: string): Date | null {
+  const sameDay = zonedDateTime(`${dateInTimezone(timezone, after)}T${value}`, timezone)
+  if (!sameDay || sameDay >= after) return sameDay
+  const nextDate = new Date(`${dateInTimezone(timezone, after)}T12:00:00Z`)
+  nextDate.setUTCDate(nextDate.getUTCDate() + 1)
+  return zonedDateTime(`${nextDate.toISOString().slice(0, 10)}T${value}`, timezone)
+}

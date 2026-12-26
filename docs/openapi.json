@@ -2573,7 +2573,7 @@
         "parameters": [{"name": "organizationID", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
         "requestBody": {"required": true, "content": {"multipart/form-data": {"schema": {"type": "object", "required": ["file"], "properties": {"file": {"type": "string", "format": "binary"}, "page": {"type": "integer", "minimum": 1, "maximum": 500, "default": 1, "description": "Page of preview rows, 20 rows per page."}}}}}},
         "responses": {
-          "200": {"description": "Parsed work rows, distinct source people/projects, and duplicate status", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "error", "meta"], "properties": {"data": {"type": "object", "additionalProperties": true}, "error": {"type": "null"}, "meta": {"type": "object"}}}}}},
+          "200": {"description": "Parsed work rows with raw tags, distinct people, projects and tags across all pages, and duplicate status", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "error", "meta"], "properties": {"data": {"type": "object", "additionalProperties": true}, "error": {"type": "null"}, "meta": {"type": "object"}}}}}},
           "400": {"description": "Invalid workbook", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}},
           "403": {"description": "Admin access required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}}
         }
@@ -2595,13 +2595,13 @@
         "operationId": "commitTimesheetImport",
         "security": [{"sessionCookie": []}],
         "parameters": [{"name": "organizationID", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
-        "requestBody": {"required": true, "content": {"multipart/form-data": {"schema": {"type": "object", "required": ["file", "mapping"], "properties": {"file": {"type": "string", "format": "binary"}, "mapping": {"type": "string", "description": "JSON object containing people and projects maps from source names to existing UUIDs."}, "duplicates": { "type": "string", "enum": ["skip"], "description": "Send skip to import only entries that are not already stored." }}}}}},
+        "requestBody": {"required": true, "content": {"multipart/form-data": {"schema": {"type": "object", "required": ["file", "mapping"], "properties": {"file": {"type": "string", "format": "binary"}, "mapping": {"type": "string", "description": "JSON object with people and projects maps from source names to workspace UUIDs. For tagged entries, the tags map must assign each source tag name a workspace tag UUID, create, or ignore."}, "duplicates": { "type": "string", "enum": ["skip"], "description": "Send skip to import only entries that are not already stored." }}}}}},
         "responses": {
           "201": {"description": "Atomic import completed", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "error", "meta"], "properties": {"data": {"type": "object", "additionalProperties": true}, "error": {"type": "null"}, "meta": {"type": "object"}}}}}},
           "400": {"description": "Invalid mapping or workbook", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}},
           "403": {"description": "Admin access required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}},
           "409": {"description": "Workbook already imported (IMPORT_ALREADY_EXISTS), or some entries already imported (DUPLICATE_ENTRIES)", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}},
-          "422": {"description": "Workbook contains unsupported source tags", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}}
+          "422": {"description": "Invalid or missing tag mapping, or more than 50 mapped tags on one entry (INVALID_TAG_MAPPING)", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}}
         }
       }
     },

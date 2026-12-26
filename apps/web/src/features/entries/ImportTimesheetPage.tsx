@@ -10,30 +10,41 @@ type Preview = {
   totalDurationSeconds: number
   people: string[]
   projects: string[]
+  tags: string[]
   rows: {
     sourceRow: number
     date: string
     person: string
     project: string
     description: string
+    tags: string
     durationSeconds: number
   }[]
   page: number
   pageSize: number
   duplicate: boolean
-  hasSourceTags: boolean
 }
 
 type ImportBatch = { id: string; rowCount: number; createdAt: string }
 
 export function ImportTimesheetPage() {
   const navigate = useNavigate()
-  const { organizationID, isAdmin, members, projects, notifyEntriesChanged, setMessage } =
-    useWorkspace()
+  const {
+    organizationID,
+    isAdmin,
+    members,
+    projects,
+    tags,
+    loadResources,
+    notifyEntriesChanged,
+    setMessage,
+  } = useWorkspace()
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
   const [people, setPeople] = useState<Record<string, string>>({})
   const [projectMap, setProjectMap] = useState<Record<string, string>>({})
+  const [tagMap, setTagMap] = useState<Record<string, string>>({})
+  const tagByName = new Map(tags.map((tag) => [tag.name.toLowerCase(), tag.id]))
   const [busy, setBusy] = useState(false)
   const [previewError, setPreviewError] = useState('')
   const [error, setError] = useState('')
@@ -100,6 +111,11 @@ export function ImportTimesheetPage() {
       else {
         setPreview(response.data)
         if (page === undefined) {
+          setTagMap(
+            Object.fromEntries(
+              response.data.tags.map((name) => [name, tagByName.get(name.toLowerCase()) ?? '']),
+            ),
+          )
           setPeople(
             Object.fromEntries(
               response.data.people.map((name) => [
@@ -137,7 +153,7 @@ export function ImportTimesheetPage() {
     setDuplicateMessage('')
     const body = new FormData()
     body.append('file', file)
-    body.append('mapping', JSON.stringify({ people, projects: projectMap }))
+    body.append('mapping', JSON.stringify({ people, projects: projectMap, tags: tagMap }))
     if (skipDuplicates) body.append('duplicates', 'skip')
     try {
       const response = await api<{ rowCount: number }>(
@@ -147,6 +163,11 @@ export function ImportTimesheetPage() {
       if (response.error?.code === 'DUPLICATE_ENTRIES') setDuplicateMessage(response.error.message)
       else if (response.error) setError(response.error.message)
       else {
+        if (Object.values(tagMap).includes('create')) {
+          void loadResources().catch(() =>
+            setMessage('Refresh the page to see newly created tags.'),
+          )
+        }
         notifyEntriesChanged()
         setMessage(`Imported ${entryCount(response.data.rowCount)}.`, 'success')
         navigate('/entries')
@@ -161,7 +182,7 @@ export function ImportTimesheetPage() {
   const ready =
     !!preview &&
     !preview.duplicate &&
-    !preview.hasSourceTags &&
+    preview.tags.every((name) => tagMap[name]) &&
     preview.people.every((name) => people[name]) &&
     preview.projects.every((name) => projectMap[name])
 
@@ -213,7 +234,7 @@ export function ImportTimesheetPage() {
           <div className="section-heading">
             <div>
               <h2>Preview and map entries</h2>
-              <p>Review every page, then match source people and projects to this workspace.</p>
+              <p>Review every page, then match people, projects and tags to this workspace.</p>
             </div>
             <strong>
               {entryCount(preview.rowCount)} · {hoursMinutes(preview.totalDurationSeconds)}
@@ -222,12 +243,6 @@ export function ImportTimesheetPage() {
           {preview.duplicate && (
             <p role="alert" className="import-timesheet-error">
               This workbook was already imported.
-            </p>
-          )}
-          {preview.hasSourceTags && (
-            <p role="alert" className="import-timesheet-error">
-              This workbook contains tags. Tag mapping is not supported yet, so it cannot be
-              imported.
             </p>
           )}
           <h3>Map people</h3>
@@ -270,6 +285,41 @@ export function ImportTimesheetPage() {
               </label>
             ))}
           </div>
+          {preview.tags.length > 0 && (
+            <>
+              <h3>Map tags</h3>
+              <p className="muted">
+                Choose a workspace tag, create one using the source name, or ignore it. Choices
+                apply to every page.
+              </p>
+              <div className="import-timesheet-mapping">
+                {preview.tags.map((name) => (
+                  <label key={name}>
+                    {name}
+                    <SingleSelect
+                      label={`Tag for ${name}`}
+                      value={tagMap[name] ?? ''}
+                      disabled={busy}
+                      onValueChange={(value) => {
+                        setTagMap((previous) => ({ ...previous, [name]: value }))
+                        setDuplicateMessage('')
+                        setError('')
+                      }}
+                      options={[
+                        { value: '', label: 'Select tag' },
+                        ...tags.map((tag) => ({ value: tag.id, label: tag.name })),
+                        ...(!tagByName.has(name.toLowerCase()) &&
+                        new TextEncoder().encode(name).length <= 100
+                          ? [{ value: 'create', label: `Create “${name}”` }]
+                          : []),
+                        { value: 'ignore', label: 'Ignore this tag' },
+                      ]}
+                    />
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
           <h3>Workbook entries</h3>
           <div className="import-timesheet-sample">
             <table>
@@ -281,6 +331,7 @@ export function ImportTimesheetPage() {
                   <th scope="col">Person</th>
                   <th scope="col">Project</th>
                   <th scope="col">Task</th>
+                  {preview.tags.length > 0 && <th scope="col">Source tags</th>}
                   <th scope="col">Duration</th>
                 </tr>
               </thead>
@@ -292,6 +343,7 @@ export function ImportTimesheetPage() {
                     <td>{row.person}</td>
                     <td>{row.project}</td>
                     <td>{row.description}</td>
+                    {preview.tags.length > 0 && <td>{row.tags || '—'}</td>}
                     <td>{hoursMinutes(row.durationSeconds)}</td>
                   </tr>
                 ))}

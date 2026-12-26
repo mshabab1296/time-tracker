@@ -33,6 +33,8 @@ func TestQuidloImportPreviewReportsAndRemoval(t *testing.T) {
 	organizationID, userID, projectID, sessionID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	defer func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM timesheet_imports WHERE organization_id = $1`, organizationID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM audit_logs WHERE organization_id = $1`, organizationID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM tags WHERE organization_id = $1`, organizationID)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM sessions WHERE user_id = $1`, userID)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM projects WHERE organization_id = $1`, organizationID)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM memberships WHERE organization_id = $1`, organizationID)
@@ -247,4 +249,79 @@ func TestQuidloImportPreviewReportsAndRemoval(t *testing.T) {
 	if listed.Code != 200 || !bytes.Contains(listed.Body.Bytes(), []byte(`"total":4`)) {
 		t.Fatalf("entries after removal %d %s", listed.Code, listed.Body.String())
 	}
+
+	t.Run("tag mapping", func(t *testing.T) {
+		ctx := context.Background()
+		tagID := uuid.Must(uuid.NewV7())
+		if _, err := pool.Exec(ctx, `INSERT INTO tags (id,organization_id,name) VALUES ($1,$2,'Development')`, tagID, organizationID); err != nil {
+			t.Fatal(err)
+		}
+		tagged := strings.Replace(row3, "</row>", `<c r="G3" t="inlineStr"><is><t>QA, Dev ; Skip&#10;Alias, QA, qa</t></is></c></row>`, 1)
+		var paged strings.Builder
+		for n := 3; n < 23; n++ {
+			paged.WriteString(strings.ReplaceAll(row3, `3"`, strconv.Itoa(n)+`"`))
+		}
+		paged.WriteString(strings.ReplaceAll(tagged, `3"`, `23"`))
+		file = workbook(t, strings.Replace(sheet.String(), row3, paged.String(), 1))
+		firstPage := call(importer.Preview, http.MethodPost, base+"/preview", true)
+		if firstPage.Code != 200 || !strings.Contains(firstPage.Body.String(), `"tags":["Alias","Dev","QA","Skip","qa"]`) || strings.Contains(firstPage.Body.String(), `"sourceRow":23`) {
+			t.Fatal("preview must include tags from later pages")
+		}
+		file = workbook(t, strings.Replace(sheet.String(), row3, tagged, 1))
+		p := call(importer.Preview, http.MethodPost, base+"/preview", true)
+		if p.Code != 200 || !strings.Contains(p.Body.String(), `"tags":["Alias","Dev","QA","Skip","qa"]`) {
+			t.Fatalf("tag preview %d %s", p.Code, p.Body.String())
+		}
+		var choices mapping
+		if err := json.Unmarshal(mappingJSON, &choices); err != nil {
+			t.Fatal(err)
+		}
+		choices.Tags = map[string]string{"QA": "create", "qa": "create", "Dev": tagID.String(), "Skip": "ignore"}
+		for _, invalid := range []string{"", uuid.NewString()} {
+			choices.Tags["Alias"] = invalid
+			mappingJSON, _ = json.Marshal(choices)
+			failed := call(importer.Commit, http.MethodPost, base, true)
+			if failed.Code != 422 || !strings.Contains(failed.Body.String(), "INVALID_TAG_MAPPING") {
+				t.Fatalf("invalid mapping %d %s", failed.Code, failed.Body.String())
+			}
+			var count int
+			if err := pool.QueryRow(ctx, `SELECT count(*) FROM tags WHERE organization_id=$1`, organizationID).Scan(&count); err != nil || count != 1 {
+				t.Fatalf("unexpected tag count after rollback %d: %v", count, err)
+			}
+		}
+		choices.Tags["Alias"] = tagID.String()
+		mappingJSON, _ = json.Marshal(choices)
+		result := call(importer.Commit, http.MethodPost, base, true)
+		if result.Code != 201 || json.Unmarshal(result.Body.Bytes(), &createdBody) != nil {
+			t.Fatalf("tagged import %d %s", result.Code, result.Body.String())
+		}
+		filtered := call(report.Entries, http.MethodGet, "/api/v1/reports/entries"+query+"&startDate=2026-12-01&endDate=2026-12-01&tagId="+tagID.String(), false)
+		if filtered.Code != 200 || !strings.Contains(filtered.Body.String(), `"total":1`) || !strings.Contains(filtered.Body.String(), `"name":"QA"`) {
+			t.Fatalf("tag filter %d %s", filtered.Code, filtered.Body.String())
+		}
+		checkLinks := func(want int) {
+			t.Helper()
+			var links, tags int
+			err := pool.QueryRow(ctx, `SELECT count(link.tag_id),count(distinct t.id) FROM tags t LEFT JOIN time_entry_tags link ON link.tag_id=t.id WHERE t.organization_id=$1`, organizationID).Scan(&links, &tags)
+			if err != nil || links != want || tags != 2 {
+				t.Fatalf("links=%d tags=%d: %v", links, tags, err)
+			}
+		}
+		checkLinks(2)
+		// Changing tags on existing work must never add time or create unused tags.
+		file = workbook(t, strings.Replace(sheet.String(), row3, strings.Replace(tagged, "QA, Dev", "Unused, Dev", 1), 1))
+		choices.Tags["Unused"] = "create"
+		mappingJSON, _ = json.Marshal(choices)
+		if again := call(importer.Commit, http.MethodPost, base, true); again.Code != 409 {
+			t.Fatalf("changed tags duplicated work: %s", again.Body.String())
+		}
+		checkLinks(2)
+		request.SetPathValue("importID", createdBody.Data.ID.String())
+		rec := httptest.NewRecorder()
+		importer.Delete(rec, request)
+		if rec.Code != 200 {
+			t.Fatal(rec.Body.String())
+		}
+		checkLinks(0)
+	})
 }

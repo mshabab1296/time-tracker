@@ -26,7 +26,7 @@ Production deployments must use HTTPS and set `COOKIE_SECURE=true`.
 
 ## Import a Quidlo timesheet
 
-After applying migrations, sign in as an organization Admin and open **Entries → Import timesheet**. Upload the Quidlo XLSX export, review the row count and sample, map each exported person and project to an existing member and project, then import. The importer skips Quidlo total and month rows and stores dated durations without inventing start or end times. Imported work appears in Tracker totals, Entries, Reports, and report downloads. Recent import batches can be removed from the same dialog. Exports containing tags are currently blocked until tag mapping is supported.
+After applying migrations, sign in as an organization Admin and open **Entries → Import timesheet**. Upload the Quidlo XLSX export, review the row count and sample, map each exported person and project to an existing member and project, then import. The importer skips Quidlo total and month rows and stores dated durations without inventing start or end times. Imported work appears in Tracker totals, Entries, Reports, and report downloads. Recent import batches can be removed from the same dialog. For each source tag, select a workspace tag, create one with the source name, or choose Ignore. Names match automatically regardless of case.
 
 ## Layout
 

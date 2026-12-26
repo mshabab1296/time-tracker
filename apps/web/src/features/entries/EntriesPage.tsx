@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { useEntries } from './useEntries'
 import { calendarDate, entryDateTime, hoursMinutes } from '../../utils/time'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { EntryActionsMenu } from '../../components/ui/EntryActionsMenu'
 import { EntryDetailDialog } from './EntryDetailDialog'
+import { SplitEntryDialog } from './SplitEntryDialog'
 import { SingleSelect } from '../../components/ui/SingleSelect'
 import { useEntryDetail } from './useEntryDetail'
 
@@ -28,6 +30,7 @@ export function EntriesPage() {
     entryOffset,
   } = useEntries()
   const detail = useEntryDetail()
+  const [splitEntryID, setSplitEntryID] = useState('')
 
   return (
     <>
@@ -196,6 +199,11 @@ export function EntriesPage() {
                               ? () => void detail.openEntryDetail(entry.id, 'edit')
                               : undefined
                           }
+                          onSplit={
+                            entry.userId === user.id && entry.sourceType !== 'IMPORTED'
+                              ? () => setSplitEntryID(entry.id)
+                              : undefined
+                          }
                         />
                       </span>
                     </td>
@@ -244,6 +252,13 @@ export function EntriesPage() {
         )}
       </section>
       <EntryDetailDialog detail={detail} />
+      {splitEntryID && (
+        <SplitEntryDialog
+          key={splitEntryID}
+          entryID={splitEntryID}
+          onClose={() => setSplitEntryID('')}
+        />
+      )}
     </>
   )
 }

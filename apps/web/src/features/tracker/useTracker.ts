@@ -345,6 +345,7 @@ export function useTracker() {
     return () => window.clearInterval(id)
   }, [])
   return {
+    loadTimer,
     readOnly,
     selectedTimezone,
     timer,

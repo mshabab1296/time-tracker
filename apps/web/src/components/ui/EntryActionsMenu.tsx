@@ -7,10 +7,12 @@ export function EntryActionsMenu({
   description,
   onView,
   onEdit,
+  onSplit,
 }: {
   description: string
   onView: () => void
   onEdit?: () => void
+  onSplit?: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [position, setPosition] = useState<Position>({ top: 0, left: 0 })
@@ -66,7 +68,7 @@ export function EntryActionsMenu({
     const bounds = triggerRef.current?.getBoundingClientRect()
     if (!bounds) return
     const menuWidth = 144
-    const menuHeight = onEdit ? 96 : 52
+    const menuHeight = 52 + (onEdit ? 44 : 0) + (onSplit ? 44 : 0)
     setPosition({
       top:
         bounds.bottom + menuHeight + 6 <= window.innerHeight
@@ -130,6 +132,11 @@ export function EntryActionsMenu({
             {onEdit && (
               <button type="button" role="menuitem" onClick={() => choose(onEdit)}>
                 Edit
+              </button>
+            )}
+            {onSplit && (
+              <button type="button" role="menuitem" onClick={() => choose(onSplit)}>
+                Split
               </button>
             )}
           </div>,

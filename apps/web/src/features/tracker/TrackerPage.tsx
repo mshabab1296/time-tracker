@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useTracker } from './useTracker'
 import {
   calendarDate,
@@ -15,12 +16,14 @@ import { TagMultiSelect } from '../../components/ui/TagMultiSelect'
 import { SingleSelect } from '../../components/ui/SingleSelect'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { EntryDetailDialog } from '../entries/EntryDetailDialog'
+import { SplitEntryDialog } from '../entries/SplitEntryDialog'
 import { useEntryDetail } from '../entries/useEntryDetail'
 import { TicketPicker } from '../tickets/TicketPicker'
 import { EntryActionsMenu } from '../../components/ui/EntryActionsMenu'
 
 export function TrackerPage() {
   const {
+    loadTimer,
     readOnly,
     selectedTimezone,
     timer,
@@ -78,6 +81,7 @@ export function TrackerPage() {
     toggleManualTag,
   } = useTracker()
   const detail = useEntryDetail()
+  const [splitEntryID, setSplitEntryID] = useState('')
   const activeProjectName = projects.find((project) => project.id === timer?.projectId)?.name
 
   return (
@@ -134,6 +138,18 @@ export function TrackerPage() {
                   <TimerControlIcon name="play" />
                 </button>
               ))}
+            {!readOnly && (
+              <button
+                type="button"
+                className="secondary"
+                aria-label="Split timer"
+                title="Split timer"
+                onClick={() => setSplitEntryID(timer.id)}
+                disabled={busy || timer.organizationId !== organizationID}
+              >
+                <TimerControlIcon name="split" />
+              </button>
+            )}
             {!readOnly && (
               <button
                 type="button"
@@ -384,6 +400,11 @@ export function TrackerPage() {
                         ? undefined
                         : () => void detail.openEntryDetail(entry.id, 'edit')
                     }
+                    onSplit={
+                      readOnly || entry.sourceType === 'IMPORTED'
+                        ? undefined
+                        : () => setSplitEntryID(entry.id)
+                    }
                   />
                 </span>
               </div>
@@ -527,6 +548,16 @@ export function TrackerPage() {
         </Modal>
       )}
       <EntryDetailDialog detail={detail} />
+      {splitEntryID && (
+        <SplitEntryDialog
+          key={splitEntryID}
+          entryID={splitEntryID}
+          onClose={() => {
+            setSplitEntryID('')
+            void loadTimer()
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -547,7 +578,11 @@ function dayEndClockTime(value: string, selectedDate: string, timezone: string) 
   return clockTime(displayEnd, timezone)
 }
 
-function TimerControlIcon({ name }: { name: 'view' | 'edit' | 'pause' | 'play' | 'stop' }) {
+function TimerControlIcon({
+  name,
+}: {
+  name: 'view' | 'edit' | 'pause' | 'play' | 'split' | 'stop'
+}) {
   return (
     <svg
       aria-hidden="true"
@@ -579,6 +614,13 @@ function TimerControlIcon({ name }: { name: 'view' | 'edit' | 'pause' | 'play' |
         </>
       )}
       {name === 'play' && <path d="m8 5 11 7-11 7V5Z" />}
+      {name === 'split' && (
+        <>
+          <path d="M12 3v18" strokeDasharray="3 3" />
+          <path d="M8 8 4 12l4 4" />
+          <path d="m16 8 4 4-4 4" />
+        </>
+      )}
       {name === 'stop' && <rect x="6" y="6" width="12" height="12" rx="1" />}
     </svg>
   )

@@ -100,7 +100,7 @@ TimeTracker is an organization-based application for recording working time and 
 2. Starting a timer shall create a time entry in the selected organization with a required short task description, one required assigned project, and optional tickets and tags.
 3. A user shall have at most one active timer globally across all organizations. Both `RUNNING` and `PAUSED` timers are active.
 4. A timer shall continue to run when the user's browser, application, or device is closed or disconnected.
-5. Starting a timer always uses the current server time; a user cannot begin a timer at a past timestamp. Backdated work shall be recorded as a manual entry.
+5. Starting a timer always uses the current server time; a user cannot begin a timer at a past timestamp. Backdated work shall be recorded as a manual entry. The one exception is splitting an active timer (FR-9A), where the new task takes over time the timer has already recorded.
 6. Timer statuses in V1 are `RUNNING`, `PAUSED`, and `STOPPED`.
 7. A stopped timer becomes a completed time entry. Time spent while paused shall not contribute to its tracked duration.
 8. The system shall retain the timer's start, pause, resume, and stop event history for a timer-generated entry.
@@ -133,6 +133,17 @@ TimeTracker is an organization-based application for recording working time and 
 8. Deleting a completed time entry shall permanently remove the entry and its dependent timer events and tag links. Its audit record shall remain.
 9. Only the entry owner may edit a completed entry's task description, whether it originated from a manual entry or a timer.
 10. The Manage entries page shall support server-side filtering by a day overlapping the entry in the selected member's timezone, project, and text search across descriptions, project names, ticket references/titles, and tags. Filters shall apply to pagination totals and results.
+
+### FR-9A Splitting an entry
+
+1. An entry owner shall be able to split a running or paused timer, a completed timer entry, or a completed manual entry into two entries. No one else, including an Admin, may split it. Imported entries have no clock times and cannot be split.
+2. The split point shall be given in exactly one of three ways: the first task's duration; the first task's end time, the new task's start time, or both; or the new task's duration. Giving both times may leave a gap, which is not recorded.
+3. The original entry shall become the first task and keep its details. The new task shall have its own required description and project, and optional tickets and tags, under the same rules as any other entry.
+4. Splitting an active timer shall complete the first task and make the new task the active timer, with the same `RUNNING` or `PAUSED` status. The new task's duration counts back from the current time.
+5. Typed durations count tracked time only, so pauses are skipped. Each pause stays with the part it falls in. If the split falls inside a pause, the first task ends when that pause began and the new task starts when work resumed.
+6. Both parts must have a positive duration and stay within the original entry. Manual entries shall be split on a whole minute.
+7. The user shall see both resulting entries, with times and durations, before confirming. If the entry changed after the split was opened, the split shall be refused and the user asked to open it again.
+8. Both parts shall be saved together or not at all, and the split shall be audited.
 
 ## 6. Reports and Exports
 

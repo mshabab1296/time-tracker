@@ -1870,8 +1870,55 @@ legend small {
   justify-content: flex-end;
 }
 .entry-detail-modal,
+.split-entry-modal,
 .manual-entry-modal {
   max-width: 38rem;
+}
+.split-entry-original {
+  color: var(--color-text-muted);
+  margin: 0;
+}
+.split-entry-modes {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.split-entry-fields,
+.split-entry-preview {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.split-entry-fields small {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+.split-entry-part {
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: 0.65rem;
+  display: grid;
+  gap: 0.25rem;
+  overflow-wrap: anywhere;
+  padding: 0.8rem;
+}
+.split-entry-part p {
+  margin: 0;
+}
+.split-entry-part small {
+  color: var(--color-text-muted);
+}
+.split-entry-note {
+  color: var(--color-text-muted);
+  grid-column: 1 / -1;
+  margin: 0;
+}
+@media (max-width: 38rem) {
+  .split-entry-modes,
+  .split-entry-fields,
+  .split-entry-preview {
+    grid-template-columns: 1fr;
+  }
 }
 .entry-detail-list {
   display: grid;

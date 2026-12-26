@@ -5541,6 +5541,337 @@
         }
       }
     },
+    "/api/v1/time-entries/{entryID}/split": {
+      "get": {
+        "summary": "GET /api/v1/time-entries/{entryID}/split",
+        "operationId": "get__api_v1_time_entries_entryID_split",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "entryID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "organizationId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Request correlation identifier."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SplitSource"
+                    },
+                    "error": {
+                      "type": "null"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Response",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Request correlation identifier."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        },
+        "description": "Current state of an entry or active timer, for its owner to split."
+      },
+      "post": {
+        "summary": "POST /api/v1/time-entries/{entryID}/split",
+        "operationId": "post__api_v1_time_entries_entryID_split",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "entryID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Readable timetracker_csrf cookie value."
+          },
+          {
+            "name": "organizationId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Response",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Request correlation identifier."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "first",
+                        "second"
+                      ],
+                      "properties": {
+                        "first": {
+                          "$ref": "#/components/schemas/SplitPart"
+                        },
+                        "second": {
+                          "$ref": "#/components/schemas/SplitPart"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "error": {
+                      "type": "null"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Response",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Request correlation identifier."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SplitRequest"
+              }
+            }
+          }
+        },
+        "description": "Splits an entry or active timer in one transaction. The original becomes the first part; the new part of an active timer becomes the active timer. Imported entries are rejected."
+      }
+    },
+    "/api/v1/time-entries/{entryID}/split/preview": {
+      "post": {
+        "summary": "POST /api/v1/time-entries/{entryID}/split/preview",
+        "operationId": "post__api_v1_time_entries_entryID_split_preview",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "entryID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Readable timetracker_csrf cookie value."
+          },
+          {
+            "name": "organizationId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Request correlation identifier."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "first",
+                        "second",
+                        "asOf"
+                      ],
+                      "properties": {
+                        "first": {
+                          "$ref": "#/components/schemas/SplitPart"
+                        },
+                        "second": {
+                          "$ref": "#/components/schemas/SplitPart"
+                        },
+                        "asOf": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "error": {
+                      "type": "null"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Response",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Request correlation identifier."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SplitPreviewRequest"
+              }
+            }
+          }
+        },
+        "description": "Returns both parts without saving."
+      }
+    },
     "/api/v1/reports/entries": {
       "get": {
         "summary": "GET /api/v1/reports/entries",
@@ -7525,6 +7856,277 @@
           },
           "dateGrouping": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SplitPreviewRequest": {
+        "type": "object",
+        "required": [
+          "expectedUpdatedAt"
+        ],
+        "properties": {
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "updatedAt from the split source. A different stored value returns 409 TIME_ENTRY_CHANGED."
+          },
+          "firstDurationMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5270400,
+            "description": "Tracked time of the first part, leaving out pauses."
+          },
+          "firstEndedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "secondStartedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "May be sent with firstEndedAt to leave a gap."
+          },
+          "secondDurationMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5270400,
+            "description": "Tracked time of the new part, counted back from the end, or from asOf for a running timer."
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "asOf from the confirmed preview. Used only with secondDurationMinutes on a running timer."
+          }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "firstDurationMinutes"
+            ]
+          },
+          {
+            "anyOf": [
+              {
+                "required": [
+                  "firstEndedAt"
+                ]
+              },
+              {
+                "required": [
+                  "secondStartedAt"
+                ]
+              }
+            ]
+          },
+          {
+            "required": [
+              "secondDurationMinutes"
+            ]
+          }
+        ]
+      },
+      "SplitRequest": {
+        "type": "object",
+        "required": [
+          "expectedUpdatedAt",
+          "projectId",
+          "description"
+        ],
+        "properties": {
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "updatedAt from the split source. A different stored value returns 409 TIME_ENTRY_CHANGED."
+          },
+          "firstDurationMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5270400,
+            "description": "Tracked time of the first part, leaving out pauses."
+          },
+          "firstEndedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "secondStartedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "May be sent with firstEndedAt to leave a gap."
+          },
+          "secondDurationMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5270400,
+            "description": "Tracked time of the new part, counted back from the end, or from asOf for a running timer."
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "asOf from the confirmed preview. Used only with secondDurationMinutes on a running timer."
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "ticketIds": {
+            "type": "array",
+            "maxItems": 50,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "tagIds": {
+            "type": "array",
+            "maxItems": 50,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "firstDurationMinutes"
+            ]
+          },
+          {
+            "anyOf": [
+              {
+                "required": [
+                  "firstEndedAt"
+                ]
+              },
+              {
+                "required": [
+                  "secondStartedAt"
+                ]
+              }
+            ]
+          },
+          {
+            "required": [
+              "secondDurationMinutes"
+            ]
+          }
+        ]
+      },
+      "SplitPart": {
+        "type": "object",
+        "required": [
+          "status",
+          "startedAt",
+          "endedAt",
+          "durationSeconds"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Left out for the new part of a preview."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RUNNING",
+              "PAUSED",
+              "STOPPED"
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "durationSeconds": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "SplitSource": {
+        "type": "object",
+        "required": [
+          "id",
+          "sourceType",
+          "status",
+          "timezone",
+          "projectId",
+          "projectName",
+          "description",
+          "startedAt",
+          "endedAt",
+          "durationSeconds",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceType": {
+            "type": "string",
+            "enum": [
+              "TIMER",
+              "MANUAL"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RUNNING",
+              "PAUSED",
+              "STOPPED"
+            ]
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "durationSeconds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "additionalProperties": false

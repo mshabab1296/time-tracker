@@ -82,7 +82,7 @@ export function EntryDetailModal({
           entry.sourceType === 'TIMER'
             ? 'Timer entry'
             : entry.sourceType === 'IMPORTED'
-              ? 'Imported from Quidlo'
+              ? 'Imported entry'
               : 'Manual entry'
         }
         onClose={onClose}

@@ -127,7 +127,7 @@ func ParseQuidloXLSX(data []byte) ([]Row, error) {
 			expected := []string{"month", "date", "person", "duration", "tasks", "project", "tags"}
 			for col, name := range expected {
 				if !strings.EqualFold(values[col], name) {
-					return nil, fmt.Errorf("expected Quidlo columns: month, date, person, duration, tasks, project, tags")
+					return nil, fmt.Errorf("expected columns: month, date, person, duration, tasks, project, tags")
 				}
 			}
 			continue

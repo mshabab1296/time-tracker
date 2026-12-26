@@ -151,7 +151,19 @@ button.secondary {
   border: 1px solid var(--color-border-accent);
   color: var(--color-teal);
 }
+a.button.secondary {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-accent);
+  border-radius: 0.55rem;
+  color: var(--color-teal);
+  display: inline-flex;
+  align-items: center;
+  font-weight: 700;
+  padding: 0.68rem 1rem;
+  text-decoration: none;
+}
 button.secondary:hover,
+a.button.secondary:hover,
 button.ghost:hover {
   background: var(--color-surface-hover);
 }
@@ -435,6 +447,9 @@ small,
   display: flex;
   min-height: 100vh;
 }
+.profile-card {
+  max-width: 36rem;
+}
 .side-nav {
   background: var(--color-teal-dark);
   color: var(--color-sidebar-text);
@@ -543,12 +558,63 @@ small,
   text-transform: none;
   width: min(19rem, 45vw);
 }
-.topbar-user {
+.account-menu {
+  margin-left: auto;
+  position: relative;
+}
+.account-menu-trigger {
   align-items: center;
+  background: var(--color-avatar-background);
+  border: 1px solid var(--color-border-accent);
+  border-radius: 50%;
+  color: var(--color-teal);
   display: flex;
+  height: 2.7rem;
+  justify-content: center;
+  padding: 0;
+  width: 2.7rem;
+}
+.account-menu-trigger:hover,
+.account-menu-trigger[aria-expanded='true'] {
+  background: var(--color-surface-selected);
+}
+.account-menu-trigger:focus-visible {
+  outline: 2px solid var(--color-teal);
+  outline-offset: 2px;
+}
+.account-menu-trigger svg {
+  height: 1.45rem;
+  width: 1.45rem;
+}
+.account-menu-options {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-control);
+  border-radius: 0.65rem;
+  box-shadow: var(--shadow-popover);
+  display: grid;
+  min-width: 10rem;
+  padding: 0.3rem;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.5rem);
+  z-index: 100;
+}
+.account-menu-options a,
+.account-menu-options button {
+  background: transparent;
+  border-radius: 0.4rem;
+  color: var(--color-text-primary);
   font-size: 0.9rem;
-  font-weight: 700;
-  gap: 0.8rem;
+  font-weight: 500;
+  padding: 0.6rem 0.75rem;
+  text-align: left;
+  text-decoration: none;
+}
+.account-menu-options a:hover,
+.account-menu-options a:focus-visible,
+.account-menu-options button:hover,
+.account-menu-options button:focus-visible {
+  background: var(--color-surface-hover);
 }
 .page-content {
   margin: 0 auto;
@@ -1963,9 +2029,6 @@ legend small {
   .topbar {
     padding: 0 1rem;
   }
-  .topbar-user > span {
-    display: none;
-  }
 }
 @media (max-width: 38rem) {
   .report-summary-settings-fields {
@@ -2059,12 +2122,27 @@ legend small {
     flex: 1;
   }
 }
+.import-timesheet-page {
+  display: grid;
+  gap: 1rem;
+}
+.import-timesheet-back {
+  color: var(--color-teal);
+  font-weight: 700;
+  text-decoration: none;
+}
+.import-timesheet-back:hover {
+  text-decoration: underline;
+}
 .import-timesheet-body {
   display: grid;
   gap: 1rem;
 }
 .import-timesheet-body h3 {
   margin: 0.25rem 0 0;
+}
+.import-timesheet-body > button {
+  justify-self: start;
 }
 .import-timesheet-mapping {
   display: grid;
@@ -2076,7 +2154,13 @@ legend small {
 }
 .import-timesheet-sample table {
   width: 100%;
+  min-width: 45rem;
   border-collapse: collapse;
+}
+.import-timesheet-sample caption {
+  text-align: left;
+  color: var(--color-text-muted);
+  padding-bottom: 0.4rem;
 }
 .import-timesheet-sample th,
 .import-timesheet-sample td {
@@ -2098,4 +2182,18 @@ legend small {
   gap: 1rem;
   border-bottom: 1px solid var(--color-divider);
   padding: 0.65rem 0;
+}
+.import-timesheet-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1rem;
+  border-top: 1px solid var(--color-divider);
+  padding-top: 1rem;
+}
+@media (max-width: 600px) {
+  .import-timesheet-batch {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 }

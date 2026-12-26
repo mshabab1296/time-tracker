@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +20,8 @@ import (
 )
 
 type Handler struct{ Database *pgxpool.Pool }
+
+const previewPageSize = 20
 
 type mapping struct {
 	People   map[string]string `json:"people"`
@@ -33,6 +36,15 @@ func (handler Handler) Preview(writer http.ResponseWriter, request *http.Request
 	rows, hash, ok := readWorkbook(writer, request)
 	if !ok {
 		return
+	}
+	page := 1
+	if raw := request.FormValue("page"); raw != "" {
+		var err error
+		page, err = strconv.Atoi(raw)
+		if err != nil || page < 1 || page > maxImportRows/previewPageSize {
+			respondError(writer, 400, "VALIDATION_ERROR", "Page must be between 1 and 500.")
+			return
+		}
 	}
 	people := map[string]bool{}
 	projects := map[string]bool{}
@@ -51,11 +63,19 @@ func (handler Handler) Preview(writer http.ResponseWriter, request *http.Request
 		respondError(writer, 500, "INTERNAL_ERROR", "Unable to check the import.")
 		return
 	}
-	sample := rows
-	if len(sample) > 50 {
-		sample = sample[:50]
+	respond(writer, 200, map[string]any{"source": "QUIDLO", "rowCount": len(rows), "totalDurationSeconds": total, "people": personNames, "projects": projectNames, "rows": previewRows(rows, page), "page": page, "pageSize": previewPageSize, "duplicate": duplicate, "hasSourceTags": hasTags})
+}
+
+func previewRows(rows []Row, page int) []Row {
+	start := (page - 1) * previewPageSize
+	if start > len(rows) {
+		start = len(rows)
 	}
-	respond(writer, 200, map[string]any{"source": "QUIDLO", "rowCount": len(rows), "totalDurationSeconds": total, "people": personNames, "projects": projectNames, "sampleRows": sample, "duplicate": duplicate, "hasSourceTags": hasTags})
+	end := start + previewPageSize
+	if end > len(rows) {
+		end = len(rows)
+	}
+	return rows[start:end]
 }
 
 func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request) {
@@ -69,7 +89,7 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 	}
 	for _, row := range rows {
 		if row.Tags != "" {
-			respondError(writer, 422, "UNSUPPORTED_SOURCE_TAGS", "This Quidlo export contains tags. Tag mapping is not supported yet, so no rows were imported.")
+			respondError(writer, 422, "UNSUPPORTED_SOURCE_TAGS", "This workbook contains tags. Tag mapping is not supported yet, so no rows were imported.")
 			return
 		}
 	}
@@ -317,12 +337,12 @@ func (handler Handler) authorize(writer http.ResponseWriter, request *http.Reque
 func readWorkbook(writer http.ResponseWriter, request *http.Request) ([]Row, string, bool) {
 	request.Body = http.MaxBytesReader(writer, request.Body, maxWorkbookBytes+(1<<20))
 	if err := request.ParseMultipartForm(1 << 20); err != nil {
-		respondError(writer, 400, "VALIDATION_ERROR", "Upload a Quidlo XLSX workbook of at most 5 MB.")
+		respondError(writer, 400, "VALIDATION_ERROR", "Upload a supported XLSX workbook of at most 5 MB.")
 		return nil, "", false
 	}
 	file, header, err := request.FormFile("file")
 	if err != nil {
-		respondError(writer, 400, "VALIDATION_ERROR", "Select a Quidlo XLSX workbook.")
+		respondError(writer, 400, "VALIDATION_ERROR", "Select a supported XLSX workbook.")
 		return nil, "", false
 	}
 	defer file.Close()

@@ -31,6 +31,7 @@ export const pages: Record<Page, { icon: string; title: string; description: str
   settings: {
     icon: '⚙',
     title: 'Settings',
-    description: 'Manage your profile and workspace preferences.',
+    description: 'Manage workspace preferences and integrations.',
   },
+  profile: { icon: '◯', title: 'Profile', description: 'Manage your account details.' },
 }

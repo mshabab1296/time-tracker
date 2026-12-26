@@ -24,6 +24,8 @@ export function InvitationLanding({
   const page = new URLSearchParams(location.search).get('page')
   const attempted = useRef('')
   const [error, setError] = useState('')
+  const [accountMismatch, setAccountMismatch] = useState(false)
+  const [switchingAccount, setSwitchingAccount] = useState(false)
 
   useEffect(() => {
     if (!user || !token) return
@@ -31,6 +33,7 @@ export function InvitationLanding({
     if (attempted.current === key) return
     attempted.current = key
     setError('')
+    setAccountMismatch(false)
     void (async () => {
       try {
         const result = await api<{ organizationId: string }>('/invitations/accept-token', {
@@ -38,7 +41,8 @@ export function InvitationLanding({
           body: JSON.stringify({ token }),
         })
         if (result.error) {
-          setError(result.error.message)
+          if (result.error.code === 'INVITATION_ACCOUNT_MISMATCH') setAccountMismatch(true)
+          else setError(result.error.message)
           return
         }
         localStorage.setItem('timetracker.organizationId', result.data.organizationId)
@@ -48,6 +52,21 @@ export function InvitationLanding({
       }
     })()
   }, [user, token, navigate])
+
+  async function switchAccount() {
+    setSwitchingAccount(true)
+    try {
+      const result = await api<unknown>('/auth/logout', { method: 'POST' })
+      // An expired session is already signed out.
+      if (result.error && result.error.code !== 'UNAUTHENTICATED')
+        setError('Unable to sign out. Please try again.')
+      else onLogout()
+    } catch {
+      setError('Unable to sign out. Please try again.')
+    } finally {
+      setSwitchingAccount(false)
+    }
+  }
 
   if (!token) {
     return (
@@ -66,20 +85,40 @@ export function InvitationLanding({
   }
   return (
     <PublicShell title="Joining organization">
-      {error ? (
+      {accountMismatch ? (
+        <>
+          <p className="notice notice-error" role="alert">
+            You are signed in as {user.email}. This invitation was sent to another email address.
+            Sign in with the account that received it to join the organization.
+          </p>
+          <button
+            className="secondary"
+            disabled={switchingAccount}
+            onClick={() => void switchAccount()}
+          >
+            {switchingAccount ? 'Signing out…' : 'Switch account'}
+          </button>
+          {error && (
+            <p className="notice notice-error" role="alert">
+              {error}
+            </p>
+          )}
+          <p>
+            <Link to="/">Continue to TimeTracker</Link>
+          </p>
+        </>
+      ) : error ? (
         <>
           <p className="notice notice-error" role="alert">
             {error}
           </p>
+          <p className="muted">Currently signed in as {user.email}.</p>
           <button
             className="secondary"
-            onClick={() => {
-              void api('/auth/logout', { method: 'POST' })
-                .catch(() => {})
-                .finally(onLogout)
-            }}
+            disabled={switchingAccount}
+            onClick={() => void switchAccount()}
           >
-            Use another account
+            {switchingAccount ? 'Signing out…' : 'Switch account'}
           </button>
           <p>
             <Link to="/">Continue to TimeTracker</Link>

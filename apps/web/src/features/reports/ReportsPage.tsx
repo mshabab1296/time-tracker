@@ -291,7 +291,7 @@ export function ReportsPage() {
                             {entry.sourceType === 'TIMER'
                               ? 'Timer'
                               : entry.sourceType === 'IMPORTED'
-                                ? 'Imported · Quidlo'
+                                ? 'Imported'
                                 : 'Manual'}
                           </small>
                         </th>

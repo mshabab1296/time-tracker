@@ -3,30 +3,11 @@ import type { ThemePreference } from '../../app/theme'
 import { SingleSelect } from '../../components/ui/SingleSelect'
 import { useSettings } from './useSettings'
 import { JiraIntegrationSettings } from './JiraIntegrationSettings'
-
-const supportedTimezones = Intl.supportedValuesOf('timeZone')
-
-function timezoneOptions(current: string) {
-  return [
-    ...new Set([
-      'UTC',
-      Intl.DateTimeFormat().resolvedOptions().timeZone,
-      current,
-      ...supportedTimezones,
-    ]),
-  ]
-    .filter(Boolean)
-    .map((timezone) => ({ value: timezone, label: timezone }))
-}
+import { timezoneOptions } from './timezoneOptions'
 
 export function SettingsPage({ setup = false }: { setup?: boolean }) {
   const { preference, setPreference } = useTheme()
   const {
-    saveProfile,
-    profileName,
-    setProfileName,
-    profileTimezone,
-    setProfileTimezone,
     isAdmin,
     saveOrganization,
     organizationName,
@@ -40,33 +21,6 @@ export function SettingsPage({ setup = false }: { setup?: boolean }) {
 
   return (
     <div className="split-layout">
-      {!setup && (
-        <section className="card">
-          <h2>Your profile</h2>
-          <form className="stack" onSubmit={(event) => void saveProfile(event)}>
-            <label>
-              Name
-              <input
-                value={profileName}
-                maxLength={100}
-                required
-                onChange={(event) => setProfileName(event.target.value)}
-              />
-            </label>
-            <label>
-              Timezone
-              <SingleSelect
-                label="Profile timezone"
-                value={profileTimezone}
-                options={timezoneOptions(profileTimezone)}
-                onValueChange={setProfileTimezone}
-                required
-              />
-            </label>
-            <button>Save profile</button>
-          </form>
-        </section>
-      )}
       <section className="card">
         <h2>
           {setup

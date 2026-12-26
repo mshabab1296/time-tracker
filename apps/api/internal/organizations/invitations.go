@@ -55,10 +55,14 @@ func (handler InvitationTokenAcceptHandler) ServeHTTP(writer http.ResponseWriter
 	}
 	defer tx.Rollback(request.Context())
 	var invitationID, organizationID uuid.UUID
-	var status string
-	err = tx.QueryRow(request.Context(), `SELECT i.id, i.organization_id, i.status FROM invitations i JOIN users u ON u.email = i.email WHERE i.token_hash = $1 AND u.id = $2 AND (i.status = 'ACCEPTED' OR (i.status = 'PENDING' AND i.expires_at > CURRENT_TIMESTAMP)) FOR UPDATE`, auth.HashActionToken(input.Token), userID).Scan(&invitationID, &organizationID, &status)
+	var status, invitedEmail, signedInEmail string
+	err = tx.QueryRow(request.Context(), `SELECT i.id, i.organization_id, i.status, i.email, u.email FROM invitations i CROSS JOIN users u WHERE i.token_hash = $1 AND u.id = $2 AND (i.status = 'ACCEPTED' OR (i.status = 'PENDING' AND i.expires_at > CURRENT_TIMESTAMP)) FOR UPDATE OF i`, auth.HashActionToken(input.Token), userID).Scan(&invitationID, &organizationID, &status, &invitedEmail, &signedInEmail)
 	if err != nil {
-		respondError(writer, http.StatusBadRequest, "INVITATION_NOT_AVAILABLE", "The invitation link is invalid, expired, or belongs to another account.")
+		respondError(writer, http.StatusBadRequest, "INVITATION_NOT_AVAILABLE", "This invitation link is invalid or expired. Ask the organization admin to resend it.")
+		return
+	}
+	if !strings.EqualFold(invitedEmail, signedInEmail) {
+		respondError(writer, http.StatusConflict, "INVITATION_ACCOUNT_MISMATCH", "This invitation was sent to a different email address. Sign in with the account that received it.")
 		return
 	}
 	if status == "ACCEPTED" {

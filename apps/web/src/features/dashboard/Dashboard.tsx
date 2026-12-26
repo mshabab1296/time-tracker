@@ -4,6 +4,8 @@ import { DashboardLayout } from '../../components/layout/DashboardLayout'
 import { SingleSelect } from '../../components/ui/SingleSelect'
 import type { Page, User } from '../../types/domain'
 import { EntriesPage } from '../entries/EntriesPage'
+import { ImportTimesheetPage } from '../entries/ImportTimesheetPage'
+import { ProfilePage } from '../profile/ProfilePage'
 import { ProjectsPage } from '../projects/ProjectsPage'
 import { ReportsPage } from '../reports/ReportsPage'
 import { SettingsPage } from '../settings/SettingsPage'
@@ -23,11 +25,12 @@ const pageComponents = {
   tags: TagsPage,
   team: TeamPage,
   settings: SettingsPage,
+  profile: ProfilePage,
 }
 
 function DashboardContent() {
   const { pathname } = useLocation()
-  const routeName = pathname.slice(1)
+  const routeName = pathname.split('/')[1]
   const page: Page = routeName in pageDetails ? (routeName as Page) : 'tracker'
   const {
     user,
@@ -73,6 +76,14 @@ function DashboardContent() {
           </label>
         ) : undefined
       }
+      headingOverride={
+        pathname === '/entries/import'
+          ? {
+              title: 'Import timesheet',
+              description: 'Preview a workbook and map its entries to your workspace.',
+            }
+          : undefined
+      }
       isOrganizationSetup={isOrganizationSetup}
       notice={notice}
       onDismissNotice={dismissNotice}
@@ -89,6 +100,7 @@ function DashboardContent() {
       {organization ? (
         <Routes key={organizationID}>
           <Route index element={<Navigate to="/tracker" replace />} />
+          <Route path="entries/import" element={<ImportTimesheetPage />} />
           {(Object.keys(pageComponents) as Page[]).map((name) => {
             const PageComponent = pageComponents[name]
             return (
@@ -103,10 +115,16 @@ function DashboardContent() {
         </Routes>
       ) : (
         <>
-          {pathname !== '/settings' && pathname !== '/team' && (
+          {pathname !== '/settings' && pathname !== '/team' && pathname !== '/profile' && (
             <Navigate to={incoming.length ? '/team' : '/settings'} replace />
           )}
-          {pathname === '/team' ? <TeamPage /> : <SettingsPage setup />}
+          {pathname === '/team' ? (
+            <TeamPage />
+          ) : pathname === '/profile' ? (
+            <ProfilePage />
+          ) : (
+            <SettingsPage setup />
+          )}
         </>
       )}
     </DashboardLayout>

@@ -44,6 +44,7 @@ func TestInvitationSignupVerifiesEmailAndLinkJoinsOrganization(t *testing.T) {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM audit_logs WHERE organization_id = $1`, organizationID)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM memberships WHERE organization_id = $1`, organizationID)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM invitations WHERE id = $1`, invitationID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM sessions WHERE user_id = $1`, adminID)
 		if inviteeID != uuid.Nil {
 			_, _ = pool.Exec(context.Background(), `DELETE FROM sessions WHERE user_id = $1`, inviteeID)
 			_, _ = pool.Exec(context.Background(), `DELETE FROM email_action_tokens WHERE user_id = $1`, inviteeID)
@@ -97,6 +98,19 @@ func TestInvitationSignupVerifiesEmailAndLinkJoinsOrganization(t *testing.T) {
 	}
 	if sessionCookie == nil || csrfCookie == nil {
 		t.Fatal("login did not set session and CSRF cookies")
+	}
+	wrongSessionID := uuid.New()
+	wrongSession, wrongCSRF := "inviter-session-"+invitationID.String(), "inviter-csrf-"+invitationID.String()
+	if _, err := pool.Exec(context.Background(), `INSERT INTO sessions (id, user_id, token_hash, csrf_token_hash, expires_at) VALUES ($1, $2, $3, $4, $5)`, wrongSessionID, adminID, auth.HashActionToken(wrongSession), auth.HashActionToken(wrongCSRF), time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	wrong := httptest.NewRecorder()
+	wrongRequest := httptest.NewRequest(http.MethodPost, "/api/v1/invitations/accept-token", bytes.NewBufferString(fmt.Sprintf(`{"token":%q}`, token)))
+	wrongRequest.AddCookie(&http.Cookie{Name: "timetracker_session", Value: wrongSession})
+	wrongRequest.Header.Set("X-CSRF-Token", wrongCSRF)
+	server.ServeHTTP(wrong, wrongRequest)
+	if wrong.Code != http.StatusConflict || !bytes.Contains(wrong.Body.Bytes(), []byte(`"code":"INVITATION_ACCOUNT_MISMATCH"`)) {
+		t.Fatalf("inviter accepted invite: status=%d body=%s", wrong.Code, wrong.Body.String())
 	}
 	for attempt := 0; attempt < 2; attempt++ {
 		accept := httptest.NewRecorder()

@@ -5,7 +5,8 @@ export type User = {
   timezone: string
   emailVerified: boolean
 }
-export type Organization = { id: string; name: string; timezone: string; role: 'ADMIN' | 'MEMBER' }
+export type OrganizationRole = 'ADMIN' | 'MANAGER' | 'MEMBER'
+export type Organization = { id: string; name: string; timezone: string; role: OrganizationRole }
 export type Project = { id: string; name: string; assignedMemberIds?: string[] }
 export type Tag = { id: string; name: string; createdAt?: string }
 export type Ticket = {
@@ -22,7 +23,7 @@ export type Member = {
   email: string
   name: string
   timezone: string
-  role: 'ADMIN' | 'MEMBER'
+  role: OrganizationRole
 }
 export type Invitation = { id: string; organizationName: string; expiresAt: string }
 export type SentInvitation = {

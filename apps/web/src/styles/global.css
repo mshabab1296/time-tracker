@@ -168,8 +168,7 @@ button.ghost:hover {
   background: var(--color-surface-hover);
 }
 button.ghost,
-button.link,
-button.danger-link {
+button.link {
   background: transparent;
   padding: 0.25rem;
 }
@@ -178,10 +177,6 @@ button.link {
   color: var(--color-teal);
 }
 button.link {
-  text-decoration: underline;
-}
-button.danger-link {
-  color: var(--color-danger-text);
   text-decoration: underline;
 }
 button.danger-button {
@@ -209,6 +204,11 @@ select:focus {
   min-width: 0;
   position: relative;
   width: 100%;
+}
+.task-description-field {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
 }
 .single-select-field {
   align-items: center;
@@ -1687,12 +1687,6 @@ legend small {
 }
 .jira-copy-field input {
   min-width: 0;
-}
-.icon-button.danger {
-  color: var(--color-danger-text);
-}
-.icon-button.danger:hover {
-  background: var(--color-danger-background);
 }
 .entry-actions-trigger svg {
   height: 1.1rem;

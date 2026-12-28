@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/fortune-tech/time-tracker/apps/api/internal/auth"
+	"github.com/fortune-tech/time-tracker/apps/api/internal/permissions"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
@@ -138,7 +139,7 @@ func (handler Handler) CompletedDetail(writer http.ResponseWriter, request *http
 			respondError(writer, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load the completed entry.")
 			return
 		}
-		if role != "ADMIN" {
+		if !permissions.CanManageOperations(role) {
 			respondError(writer, http.StatusForbidden, "FORBIDDEN", "You cannot view this completed entry.")
 			return
 		}
@@ -316,7 +317,7 @@ func requestedEntryUser(writer http.ResponseWriter, request *http.Request, actor
 		return actorID, true
 	}
 	if rawUserID == "all" {
-		if role != "ADMIN" {
+		if !permissions.CanManageOperations(role) {
 			respondError(writer, http.StatusForbidden, "FORBIDDEN", "You cannot view another member's completed entries.")
 			return uuid.Nil, false
 		}
@@ -327,7 +328,7 @@ func requestedEntryUser(writer http.ResponseWriter, request *http.Request, actor
 		respondError(writer, http.StatusBadRequest, "VALIDATION_ERROR", "A valid user identifier is required.")
 		return uuid.Nil, false
 	}
-	if targetUserID != actorID && role != "ADMIN" {
+	if targetUserID != actorID && !permissions.CanManageOperations(role) {
 		respondError(writer, http.StatusForbidden, "FORBIDDEN", "You cannot view another member's completed entries.")
 		return uuid.Nil, false
 	}

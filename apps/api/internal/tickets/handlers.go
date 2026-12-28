@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/fortune-tech/time-tracker/apps/api/internal/auth"
+	"github.com/fortune-tech/time-tracker/apps/api/internal/permissions"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -113,8 +114,8 @@ func (handler Handler) Create(writer http.ResponseWriter, request *http.Request)
 	if !ok {
 		return
 	}
-	if role != "ADMIN" {
-		errorResponse(writer, 403, "FORBIDDEN", "Only an Admin can manage tickets.")
+	if !permissions.CanManageOperations(role) {
+		errorResponse(writer, 403, "FORBIDDEN", "Only an Admin or Manager can manage tickets.")
 		return
 	}
 	input, ok := readInput(writer, request)
@@ -303,9 +304,9 @@ func (handler Handler) beginWrite(writer http.ResponseWriter, request *http.Requ
 		}
 		return nil, "", false
 	}
-	if role != "ADMIN" {
+	if !permissions.CanManageOperations(role) {
 		_ = tx.Rollback(request.Context())
-		errorResponse(writer, 403, "FORBIDDEN", "Only an Admin can manage tickets.")
+		errorResponse(writer, 403, "FORBIDDEN", "Only an Admin or Manager can manage tickets.")
 		return nil, "", false
 	}
 	return tx, role, true

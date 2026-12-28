@@ -4,7 +4,7 @@ import type { Project, RenameTarget } from '../../types/domain'
 import { useWorkspace } from '../dashboard/WorkspaceContext'
 
 export function useProjects() {
-  const { organizationID, isAdmin, projects, members, loadResources, setMessage } = useWorkspace()
+  const { organizationID, canManageOperations, projects, members, loadResources, setMessage } = useWorkspace()
   const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null)
 
   const [renameName, setRenameName] = useState('')
@@ -92,7 +92,7 @@ export function useProjects() {
   }, [projects, assignmentProjectID])
   return {
     projects,
-    isAdmin,
+    canManageOperations,
     createResource,
     projectName,
     setProjectName,

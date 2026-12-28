@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/fortune-tech/time-tracker/apps/api/internal/auth"
+	"github.com/fortune-tech/time-tracker/apps/api/internal/permissions"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -56,7 +58,7 @@ func (handler UpdateHandler) ServeHTTP(writer http.ResponseWriter, request *http
 }
 
 func (handler MembersHandler) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
-	organizationID, _, ok := requireAdminRead(writer, request, handler.Database)
+	organizationID, _, ok := requireOperationalRead(writer, request, handler.Database)
 	if !ok {
 		return
 	}
@@ -97,7 +99,7 @@ func (handler RemoveMemberHandler) ServeHTTP(writer http.ResponseWriter, request
 		respondError(writer, http.StatusConflict, "MEMBER_HAS_ACTIVE_TIMER", "Stop the member's active timer before removing them.")
 		return
 	}
-	command, err := handler.Database.Exec(request.Context(), `DELETE FROM memberships WHERE organization_id = $1 AND user_id = $2 AND role = 'MEMBER'`, organizationID, memberID)
+	command, err := handler.Database.Exec(request.Context(), `DELETE FROM memberships WHERE organization_id = $1 AND user_id = $2 AND role IN ('MEMBER', 'MANAGER')`, organizationID, memberID)
 	if err != nil {
 		respondError(writer, 500, "INTERNAL_ERROR", "Unable to remove member.")
 		return
@@ -141,7 +143,7 @@ func (handler ProjectsHandler) list(writer http.ResponseWriter, request *http.Re
 		var name string
 		var createdAt time.Time
 		assignedMemberIDs := make([]uuid.UUID, 0)
-		if role == "ADMIN" {
+		if permissions.CanManageOperations(role) {
 			err = rows.Scan(&id, &name, &createdAt, &assignedMemberIDs)
 		} else {
 			err = rows.Scan(&id, &name, &createdAt)
@@ -160,10 +162,11 @@ func (handler ProjectsHandler) list(writer http.ResponseWriter, request *http.Re
 }
 
 func (handler ProjectsHandler) create(writer http.ResponseWriter, request *http.Request) {
-	organizationID, actorID, ok := requireAdmin(writer, request, handler.Database)
+	organizationID, actorID, tx, ok := requireOperational(writer, request, handler.Database)
 	if !ok {
 		return
 	}
+	defer tx.Rollback(request.Context())
 	name, ok := namedInput(writer, request, "project")
 	if !ok {
 		return
@@ -173,13 +176,16 @@ func (handler ProjectsHandler) create(writer http.ResponseWriter, request *http.
 		respondError(writer, 500, "INTERNAL_ERROR", "Unable to create project.")
 		return
 	}
-	_, err = handler.Database.Exec(request.Context(), `INSERT INTO projects (id, organization_id, name) VALUES ($1, $2, $3)`, projectID, organizationID, name)
+	_, err = tx.Exec(request.Context(), `INSERT INTO projects (id, organization_id, name) VALUES ($1, $2, $3)`, projectID, organizationID, name)
 	if uniqueViolation(err) {
 		respondError(writer, http.StatusConflict, "PROJECT_NAME_EXISTS", "A project with that name already exists.")
 		return
 	}
 	if err != nil {
 		respondError(writer, 500, "INTERNAL_ERROR", "Unable to create project.")
+		return
+	}
+	if !commitOperational(writer, request, tx) {
 		return
 	}
 	audit(request, handler.Database, organizationID, actorID, "PROJECT_CREATED", "PROJECT", projectID)
@@ -195,10 +201,11 @@ func (handler ProjectHandler) ServeHTTP(writer http.ResponseWriter, request *htt
 }
 
 func (handler ProjectHandler) rename(writer http.ResponseWriter, request *http.Request) {
-	organizationID, actorID, ok := requireAdmin(writer, request, handler.Database)
+	organizationID, actorID, tx, ok := requireOperational(writer, request, handler.Database)
 	if !ok {
 		return
 	}
+	defer tx.Rollback(request.Context())
 	projectID, ok := pathUUID(writer, request, "projectID")
 	if !ok {
 		return
@@ -207,7 +214,7 @@ func (handler ProjectHandler) rename(writer http.ResponseWriter, request *http.R
 	if !ok {
 		return
 	}
-	command, err := handler.Database.Exec(request.Context(), `UPDATE projects SET name = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND organization_id = $3`, name, projectID, organizationID)
+	command, err := tx.Exec(request.Context(), `UPDATE projects SET name = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND organization_id = $3`, name, projectID, organizationID)
 	if uniqueViolation(err) {
 		respondError(writer, http.StatusConflict, "PROJECT_NAME_EXISTS", "A project with that name already exists.")
 		return
@@ -220,20 +227,24 @@ func (handler ProjectHandler) rename(writer http.ResponseWriter, request *http.R
 		respondError(writer, http.StatusNotFound, "PROJECT_NOT_FOUND", "Project not found.")
 		return
 	}
+	if !commitOperational(writer, request, tx) {
+		return
+	}
 	audit(request, handler.Database, organizationID, actorID, "PROJECT_RENAMED", "PROJECT", projectID)
 	respond(writer, http.StatusOK, map[string]any{"id": projectID, "name": name})
 }
 
 func (handler ProjectHandler) delete(writer http.ResponseWriter, request *http.Request) {
-	organizationID, actorID, ok := requireAdmin(writer, request, handler.Database)
+	organizationID, actorID, tx, ok := requireOperational(writer, request, handler.Database)
 	if !ok {
 		return
 	}
+	defer tx.Rollback(request.Context())
 	projectID, ok := pathUUID(writer, request, "projectID")
 	if !ok {
 		return
 	}
-	command, err := handler.Database.Exec(request.Context(), `DELETE FROM projects WHERE id = $1 AND organization_id = $2`, projectID, organizationID)
+	command, err := tx.Exec(request.Context(), `DELETE FROM projects WHERE id = $1 AND organization_id = $2`, projectID, organizationID)
 	if foreignKeyViolation(err) {
 		respondError(writer, http.StatusConflict, "PROJECT_IN_USE", "A project with time entries cannot be deleted.")
 		return
@@ -246,15 +257,19 @@ func (handler ProjectHandler) delete(writer http.ResponseWriter, request *http.R
 		respondError(writer, http.StatusNotFound, "PROJECT_NOT_FOUND", "Project not found.")
 		return
 	}
+	if !commitOperational(writer, request, tx) {
+		return
+	}
 	audit(request, handler.Database, organizationID, actorID, "PROJECT_DELETED", "PROJECT", projectID)
 	respond(writer, http.StatusOK, map[string]bool{"deleted": true})
 }
 
 func (handler AssignmentHandler) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
-	organizationID, actorID, ok := requireAdmin(writer, request, handler.Database)
+	organizationID, actorID, tx, ok := requireOperational(writer, request, handler.Database)
 	if !ok {
 		return
 	}
+	defer tx.Rollback(request.Context())
 	projectID, ok := pathUUID(writer, request, "projectID")
 	if !ok {
 		return
@@ -269,7 +284,7 @@ func (handler AssignmentHandler) ServeHTTP(writer http.ResponseWriter, request *
 			respondError(writer, 500, "INTERNAL_ERROR", "Unable to assign project.")
 			return
 		}
-		command, err := handler.Database.Exec(request.Context(), `INSERT INTO project_assignments (id, project_id, user_id) SELECT $1, p.id, $2 FROM projects p JOIN memberships m ON m.organization_id = p.organization_id WHERE p.id = $3 AND p.organization_id = $4 AND m.user_id = $2 AND m.role = 'MEMBER' ON CONFLICT (project_id, user_id) DO NOTHING`, assignmentID, userID, projectID, organizationID)
+		command, err := tx.Exec(request.Context(), `INSERT INTO project_assignments (id, project_id, user_id) SELECT $1, p.id, $2 FROM projects p JOIN memberships m ON m.organization_id = p.organization_id WHERE p.id = $3 AND p.organization_id = $4 AND m.user_id = $2 AND m.role = 'MEMBER' ON CONFLICT (project_id, user_id) DO NOTHING`, assignmentID, userID, projectID, organizationID)
 		if err != nil {
 			respondError(writer, 500, "INTERNAL_ERROR", "Unable to assign project.")
 			return
@@ -278,21 +293,37 @@ func (handler AssignmentHandler) ServeHTTP(writer http.ResponseWriter, request *
 			respondError(writer, http.StatusConflict, "ASSIGNMENT_NOT_CREATED", "The member or project is invalid, or the assignment already exists.")
 			return
 		}
+		if !commitOperational(writer, request, tx) {
+			return
+		}
 		audit(request, handler.Database, organizationID, actorID, "PROJECT_ASSIGNED", "PROJECT", projectID)
 		respond(writer, http.StatusCreated, map[string]bool{"assigned": true})
 		return
 	}
-	if userHasActiveTimerForProject(request, handler.Database, organizationID, userID, projectID) {
+	// Serialize assignment removal with timer starts/updates and role changes.
+	if _, err := tx.Exec(request.Context(), `SELECT pg_advisory_xact_lock(hashtext($1))`, userID.String()); err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to remove assignment.")
+		return
+	}
+	var active bool
+	if err := tx.QueryRow(request.Context(), `SELECT EXISTS(SELECT 1 FROM time_entries WHERE organization_id=$1 AND user_id=$2 AND project_id=$3 AND status IN ('RUNNING','PAUSED'))`, organizationID, userID, projectID).Scan(&active); err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to check the member's active timer.")
+		return
+	}
+	if active {
 		respondError(writer, http.StatusConflict, "ASSIGNMENT_HAS_ACTIVE_TIMER", "Stop the member's active timer for this project before removing the assignment.")
 		return
 	}
-	command, err := handler.Database.Exec(request.Context(), `DELETE FROM project_assignments pa USING projects p WHERE pa.project_id = p.id AND pa.project_id = $1 AND pa.user_id = $2 AND p.organization_id = $3`, projectID, userID, organizationID)
+	command, err := tx.Exec(request.Context(), `DELETE FROM project_assignments pa USING projects p WHERE pa.project_id = p.id AND pa.project_id = $1 AND pa.user_id = $2 AND p.organization_id = $3`, projectID, userID, organizationID)
 	if err != nil {
 		respondError(writer, 500, "INTERNAL_ERROR", "Unable to remove assignment.")
 		return
 	}
 	if command.RowsAffected() == 0 {
 		respondError(writer, http.StatusNotFound, "ASSIGNMENT_NOT_FOUND", "Project assignment not found.")
+		return
+	}
+	if !commitOperational(writer, request, tx) {
 		return
 	}
 	audit(request, handler.Database, organizationID, actorID, "PROJECT_UNASSIGNED", "PROJECT", projectID)
@@ -335,10 +366,11 @@ func (handler TagsHandler) list(writer http.ResponseWriter, request *http.Reques
 	respond(writer, http.StatusOK, tags)
 }
 func (handler TagsHandler) create(writer http.ResponseWriter, request *http.Request) {
-	organizationID, actorID, ok := requireAdmin(writer, request, handler.Database)
+	organizationID, actorID, tx, ok := requireOperational(writer, request, handler.Database)
 	if !ok {
 		return
 	}
+	defer tx.Rollback(request.Context())
 	name, ok := namedInput(writer, request, "tag")
 	if !ok {
 		return
@@ -348,13 +380,16 @@ func (handler TagsHandler) create(writer http.ResponseWriter, request *http.Requ
 		respondError(writer, 500, "INTERNAL_ERROR", "Unable to create tag.")
 		return
 	}
-	_, err = handler.Database.Exec(request.Context(), `INSERT INTO tags (id, organization_id, name) VALUES ($1, $2, $3)`, tagID, organizationID, name)
+	_, err = tx.Exec(request.Context(), `INSERT INTO tags (id, organization_id, name) VALUES ($1, $2, $3)`, tagID, organizationID, name)
 	if uniqueViolation(err) {
 		respondError(writer, http.StatusConflict, "TAG_NAME_EXISTS", "A tag with that name already exists.")
 		return
 	}
 	if err != nil {
 		respondError(writer, 500, "INTERNAL_ERROR", "Unable to create tag.")
+		return
+	}
+	if !commitOperational(writer, request, tx) {
 		return
 	}
 	audit(request, handler.Database, organizationID, actorID, "TAG_CREATED", "TAG", tagID)
@@ -368,10 +403,11 @@ func (handler TagHandler) ServeHTTP(writer http.ResponseWriter, request *http.Re
 	handler.delete(writer, request)
 }
 func (handler TagHandler) rename(writer http.ResponseWriter, request *http.Request) {
-	organizationID, actorID, ok := requireAdmin(writer, request, handler.Database)
+	organizationID, actorID, tx, ok := requireOperational(writer, request, handler.Database)
 	if !ok {
 		return
 	}
+	defer tx.Rollback(request.Context())
 	tagID, ok := pathUUID(writer, request, "tagID")
 	if !ok {
 		return
@@ -380,7 +416,7 @@ func (handler TagHandler) rename(writer http.ResponseWriter, request *http.Reque
 	if !ok {
 		return
 	}
-	command, err := handler.Database.Exec(request.Context(), `UPDATE tags SET name = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND organization_id = $3`, name, tagID, organizationID)
+	command, err := tx.Exec(request.Context(), `UPDATE tags SET name = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND organization_id = $3`, name, tagID, organizationID)
 	if uniqueViolation(err) {
 		respondError(writer, http.StatusConflict, "TAG_NAME_EXISTS", "A tag with that name already exists.")
 		return
@@ -393,19 +429,23 @@ func (handler TagHandler) rename(writer http.ResponseWriter, request *http.Reque
 		respondError(writer, http.StatusNotFound, "TAG_NOT_FOUND", "Tag not found.")
 		return
 	}
+	if !commitOperational(writer, request, tx) {
+		return
+	}
 	audit(request, handler.Database, organizationID, actorID, "TAG_RENAMED", "TAG", tagID)
 	respond(writer, http.StatusOK, map[string]any{"id": tagID, "name": name})
 }
 func (handler TagHandler) delete(writer http.ResponseWriter, request *http.Request) {
-	organizationID, actorID, ok := requireAdmin(writer, request, handler.Database)
+	organizationID, actorID, tx, ok := requireOperational(writer, request, handler.Database)
 	if !ok {
 		return
 	}
+	defer tx.Rollback(request.Context())
 	tagID, ok := pathUUID(writer, request, "tagID")
 	if !ok {
 		return
 	}
-	command, err := handler.Database.Exec(request.Context(), `DELETE FROM tags WHERE id = $1 AND organization_id = $2`, tagID, organizationID)
+	command, err := tx.Exec(request.Context(), `DELETE FROM tags WHERE id = $1 AND organization_id = $2`, tagID, organizationID)
 	if foreignKeyViolation(err) {
 		respondError(writer, http.StatusConflict, "TAG_IN_USE", "A tag with time entries cannot be deleted.")
 		return
@@ -418,36 +458,74 @@ func (handler TagHandler) delete(writer http.ResponseWriter, request *http.Reque
 		respondError(writer, http.StatusNotFound, "TAG_NOT_FOUND", "Tag not found.")
 		return
 	}
+	if !commitOperational(writer, request, tx) {
+		return
+	}
 	audit(request, handler.Database, organizationID, actorID, "TAG_DELETED", "TAG", tagID)
 	respond(writer, http.StatusOK, map[string]bool{"deleted": true})
 }
 
 func requireAdmin(writer http.ResponseWriter, request *http.Request, database *pgxpool.Pool) (uuid.UUID, uuid.UUID, bool) {
-	organizationID, ok := pathUUID(writer, request, "organizationID")
-	if !ok {
-		return uuid.Nil, uuid.Nil, false
-	}
-	userID, ok := auth.AuthenticatedUserID(writer, request, database)
-	if !ok {
-		return uuid.Nil, uuid.Nil, false
-	}
-	if !hasRole(request, database, organizationID, userID, "ADMIN") {
-		respondError(writer, http.StatusForbidden, "FORBIDDEN", "Administrator access is required.")
-		return uuid.Nil, uuid.Nil, false
-	}
-	return organizationID, userID, true
+	return requireRole(writer, request, database, true, false)
 }
 func requireAdminRead(writer http.ResponseWriter, request *http.Request, database *pgxpool.Pool) (uuid.UUID, uuid.UUID, bool) {
+	return requireRole(writer, request, database, false, false)
+}
+func requireOperational(writer http.ResponseWriter, request *http.Request, database *pgxpool.Pool) (uuid.UUID, uuid.UUID, pgx.Tx, bool) {
+	organizationID, actorID, ok := requireRole(writer, request, database, true, true)
+	if !ok {
+		return uuid.Nil, uuid.Nil, nil, false
+	}
+	ctx := request.Context()
+	tx, err := database.Begin(ctx)
+	if err != nil {
+		respondError(writer, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to start the operation.")
+		return uuid.Nil, uuid.Nil, nil, false
+	}
+	allowed, err := permissions.LockOperationalRole(ctx, tx, organizationID, actorID)
+	if err != nil || !allowed {
+		_ = tx.Rollback(ctx)
+		if err != nil {
+			respondError(writer, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to verify operational access.")
+		} else {
+			respondError(writer, http.StatusForbidden, "FORBIDDEN", "Administrator or manager access is required.")
+		}
+		return uuid.Nil, uuid.Nil, nil, false
+	}
+	return organizationID, actorID, tx, true
+}
+
+func commitOperational(writer http.ResponseWriter, request *http.Request, tx pgx.Tx) bool {
+	if err := tx.Commit(request.Context()); err != nil {
+		respondError(writer, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to complete the operation.")
+		return false
+	}
+	return true
+}
+func requireOperationalRead(writer http.ResponseWriter, request *http.Request, database *pgxpool.Pool) (uuid.UUID, uuid.UUID, bool) {
+	return requireRole(writer, request, database, false, true)
+}
+func requireRole(writer http.ResponseWriter, request *http.Request, database *pgxpool.Pool, write, operational bool) (uuid.UUID, uuid.UUID, bool) {
 	organizationID, ok := pathUUID(writer, request, "organizationID")
 	if !ok {
 		return uuid.Nil, uuid.Nil, false
 	}
-	userID, ok := auth.AuthenticatedUserIDForRead(writer, request, database)
+	var userID uuid.UUID
+	if write {
+		userID, ok = auth.AuthenticatedUserID(writer, request, database)
+	} else {
+		userID, ok = auth.AuthenticatedUserIDForRead(writer, request, database)
+	}
 	if !ok {
 		return uuid.Nil, uuid.Nil, false
 	}
-	if !hasRole(request, database, organizationID, userID, "ADMIN") {
-		respondError(writer, http.StatusForbidden, "FORBIDDEN", "Administrator access is required.")
+	var role string
+	if err := database.QueryRow(request.Context(), `SELECT role FROM memberships WHERE organization_id = $1 AND user_id = $2`, organizationID, userID).Scan(&role); err != nil || !(role == "ADMIN" || operational && permissions.CanManageOperations(role)) {
+		message := "Administrator access is required."
+		if operational {
+			message = "Administrator or manager access is required."
+		}
+		respondError(writer, http.StatusForbidden, "FORBIDDEN", message)
 		return uuid.Nil, uuid.Nil, false
 	}
 	return organizationID, userID, true
@@ -467,10 +545,6 @@ func requireOrganizationMemberRead(writer http.ResponseWriter, request *http.Req
 		return uuid.Nil, uuid.Nil, "", false
 	}
 	return organizationID, userID, role, true
-}
-func hasRole(request *http.Request, database *pgxpool.Pool, organizationID, userID uuid.UUID, role string) bool {
-	var found bool
-	return database.QueryRow(request.Context(), `SELECT EXISTS(SELECT 1 FROM memberships WHERE organization_id = $1 AND user_id = $2 AND role = $3)`, organizationID, userID, role).Scan(&found) == nil && found
 }
 func pathUUID(writer http.ResponseWriter, request *http.Request, name string) (uuid.UUID, bool) {
 	id, err := uuid.Parse(request.PathValue(name))
@@ -503,10 +577,6 @@ func foreignKeyViolation(err error) bool {
 func userHasActiveTimer(request *http.Request, database *pgxpool.Pool, organizationID, userID uuid.UUID) bool {
 	var found bool
 	return database.QueryRow(request.Context(), `SELECT EXISTS(SELECT 1 FROM time_entries WHERE organization_id = $1 AND user_id = $2 AND status IN ('RUNNING', 'PAUSED'))`, organizationID, userID).Scan(&found) == nil && found
-}
-func userHasActiveTimerForProject(request *http.Request, database *pgxpool.Pool, organizationID, userID, projectID uuid.UUID) bool {
-	var found bool
-	return database.QueryRow(request.Context(), `SELECT EXISTS(SELECT 1 FROM time_entries WHERE organization_id = $1 AND user_id = $2 AND project_id = $3 AND status IN ('RUNNING', 'PAUSED'))`, organizationID, userID, projectID).Scan(&found) == nil && found
 }
 func audit(request *http.Request, database *pgxpool.Pool, organizationID, actorID uuid.UUID, action, targetType string, targetID uuid.UUID) {
 	id, err := uuid.NewV7()

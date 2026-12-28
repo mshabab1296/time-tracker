@@ -5,6 +5,7 @@ import { Modal } from '../../components/ui/Modal'
 import { ModalFooter } from '../../components/ui/ModalFooter'
 import { TagMultiSelect } from '../../components/ui/TagMultiSelect'
 import { SingleSelect } from '../../components/ui/SingleSelect'
+import { TaskDescriptionInput } from '../../components/ui/TaskDescriptionInput'
 import type { CompletedEntryDetail, Project, Tag } from '../../types/domain'
 import {
   calendarDate,
@@ -89,15 +90,7 @@ export function EntryDetailModal({
       />
       {editing ? (
         <form className="stack" onSubmit={submit}>
-          <label>
-            Task description
-            <input
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              maxLength={200}
-              required
-            />
-          </label>
+          <TaskDescriptionInput value={description} onValueChange={setDescription} required />
           <label>
             Project
             <SingleSelect
@@ -319,7 +312,6 @@ function TimerEventEditor({
                     : 'Remove final pause'
                 }
                 icon="⌫"
-                danger
                 onClick={() => removePair(index)}
               />
             ) : (

@@ -420,7 +420,7 @@ func validateSelection(request *http.Request, tx pgx.Tx, userID, organizationID,
 	err := tx.QueryRow(request.Context(), `SELECT EXISTS (
 		SELECT 1 FROM memberships m JOIN projects p ON p.organization_id = m.organization_id
 		WHERE m.organization_id = $1 AND m.user_id = $2 AND p.id = $3
-		AND (m.role = 'ADMIN' OR EXISTS (SELECT 1 FROM project_assignments pa WHERE pa.project_id = p.id AND pa.user_id = m.user_id))
+		AND (m.role IN ('ADMIN', 'MANAGER') OR EXISTS (SELECT 1 FROM project_assignments pa WHERE pa.project_id = p.id AND pa.user_id = m.user_id))
 	)`, organizationID, userID, projectID).Scan(&allowed)
 	if err != nil || !allowed {
 		return false

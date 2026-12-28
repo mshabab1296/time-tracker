@@ -6,7 +6,7 @@ import { useWorkspace } from '../dashboard/WorkspaceContext'
 export function useEntries() {
   const {
     organizationID,
-    isAdmin,
+    canManageOperations,
     members,
     projects,
     user,
@@ -76,7 +76,7 @@ export function useEntries() {
   return {
     completedEntries,
     loading: loading || entrySearch.trim() !== appliedSearch,
-    isAdmin,
+    canManageOperations,
     entryUserID,
     setEntryOffset,
     setEntryUserID,

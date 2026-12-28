@@ -29,7 +29,7 @@ export function ReportsPage() {
     setReportStartDate,
     reportEndDate,
     setReportEndDate,
-    isAdmin,
+    canManageOperations,
     changeTimezoneSource,
     setReportUserIDs,
     reportUserIDs,
@@ -97,10 +97,10 @@ export function ReportsPage() {
             Members
             <ReportEntityFilter
               label="Member"
-              items={isAdmin ? members : [{ id: user.id, name: user.name }]}
-              selectedIds={isAdmin ? reportUserIDs : [user.id]}
+              items={canManageOperations ? members : [{ id: user.id, name: user.name }]}
+              selectedIds={canManageOperations ? reportUserIDs : [user.id]}
               onChange={setReportUserIDs}
-              disabled={!isAdmin}
+              disabled={!canManageOperations}
             />
           </label>
           <label>
@@ -150,7 +150,7 @@ export function ReportsPage() {
           </div>
         </div>
       </section>
-      <ReportAnalyticsPanel analytics={analytics} loading={analyticsLoading} isAdmin={isAdmin} />
+      <ReportAnalyticsPanel analytics={analytics} loading={analyticsLoading} canManageOperations={canManageOperations} />
       <section className="card report-results">
         <div className="section-heading">
           <div>

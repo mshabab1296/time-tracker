@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/fortune-tech/time-tracker/apps/api/internal/auth"
+	"github.com/fortune-tech/time-tracker/apps/api/internal/permissions"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -232,7 +233,7 @@ func (handler Handler) parseRequest(writer http.ResponseWriter, request *http.Re
 		return reportRequest{}, false
 	}
 	targetUserIDs := selectedUserIDs
-	if role != "ADMIN" {
+	if !permissions.CanManageOperations(role) {
 		for _, userID := range selectedUserIDs {
 			if userID != actorID {
 				respondError(writer, http.StatusForbidden, "FORBIDDEN", "You can only report your own time entries.")

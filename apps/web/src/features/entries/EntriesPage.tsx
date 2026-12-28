@@ -13,7 +13,7 @@ export function EntriesPage() {
   const {
     completedEntries,
     loading,
-    isAdmin,
+    canManageOperations,
     entryUserID,
     setEntryOffset,
     setEntryUserID,
@@ -47,7 +47,7 @@ export function EntriesPage() {
             </p>
           </div>
           <div className="row-actions">
-            {isAdmin && (
+            {canManageOperations && (
               <Link className="button secondary" to="/entries/import">
                 Import timesheet
               </Link>
@@ -56,7 +56,7 @@ export function EntriesPage() {
           </div>
         </div>
         <div className="entry-filter-grid">
-          {isAdmin && (
+          {canManageOperations && (
             <label>
               Member
               <SingleSelect

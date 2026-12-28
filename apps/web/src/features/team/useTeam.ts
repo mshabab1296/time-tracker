@@ -19,6 +19,7 @@ export function useTeam() {
     setMessage,
   } = useWorkspace()
   const [inviteEmail, setInviteEmail] = useState('')
+  const [changingRoleMemberID, setChangingRoleMemberID] = useState('')
 
   async function invite(event: FormEvent) {
     event.preventDefault()
@@ -58,6 +59,41 @@ export function useTeam() {
     }
   }
 
+  async function changeMemberRole(member: Member, role: 'MEMBER' | 'MANAGER') {
+    const roleName = role === 'MANAGER' ? 'Manager' : 'Member'
+    const permissions =
+      role === 'MANAGER'
+        ? 'They will gain operational management access, but not team management, Jira or organization settings.'
+        : 'They will lose operational management access and can only track time on assigned projects. Their existing entries and assignments will be preserved.'
+    if (
+      changingRoleMemberID ||
+      !window.confirm(`Make ${member.name} a ${roleName}? ${permissions}`)
+    )
+      return
+    setChangingRoleMemberID(member.id)
+    try {
+      const result = await api<{ id: string; role: 'MEMBER' | 'MANAGER' }>(
+        `/organizations/${organizationID}/members/${member.id}/role`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ role }),
+        },
+      )
+      if (result.error) setMessage(result.error.message, 'error')
+      else {
+        await loadResources()
+        setMessage(`${member.name} is now a ${roleName}.`)
+      }
+    } catch {
+      setMessage(
+        'Unable to confirm the role change. Refresh the member list and try again.',
+        'error',
+      )
+    } finally {
+      setChangingRoleMemberID('')
+    }
+  }
+
   async function decide(invitation: Invitation, decision: 'accept' | 'decline') {
     const result = await api<{ organizationId: string }>(
       `/invitations/${invitation.id}/${decision}`,
@@ -78,9 +114,12 @@ export function useTeam() {
   }
 
   return {
+    organizationID,
     isAdmin,
     members,
     removeMember,
+    changeMemberRole,
+    changingRoleMemberID,
     incoming,
     decide,
     invite,

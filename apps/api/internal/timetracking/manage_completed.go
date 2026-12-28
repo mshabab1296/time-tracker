@@ -72,7 +72,7 @@ func (handler Handler) UpdateCompleted(writer http.ResponseWriter, request *http
 		return
 	}
 	if entry.SourceType == "IMPORTED" {
-		respondError(writer, http.StatusForbidden, "IMPORTED_ENTRY_READ_ONLY", "Imported entries cannot be changed. An Admin can remove the whole import.")
+		respondError(writer, http.StatusForbidden, "IMPORTED_ENTRY_READ_ONLY", "Imported entries cannot be changed. An Admin or Manager can remove the whole import.")
 		return
 	}
 	if !lockUser(request, tx, entry.UserID) || !validateSelection(request, tx, entry.UserID, organizationID, input.ProjectID, input.TagIDs) || !validTicketSelection(request, tx, organizationID, input.TicketIDs) {
@@ -165,7 +165,7 @@ func (handler Handler) DeleteCompleted(writer http.ResponseWriter, request *http
 		return
 	}
 	if entry.SourceType == "IMPORTED" {
-		respondError(writer, http.StatusForbidden, "IMPORTED_ENTRY_READ_ONLY", "Imported entries cannot be changed. An Admin can remove the whole import.")
+		respondError(writer, http.StatusForbidden, "IMPORTED_ENTRY_READ_ONLY", "Imported entries cannot be changed. An Admin or Manager can remove the whole import.")
 		return
 	}
 	if err := auditTimeEntry(request, tx, organizationID, actorID, "TIME_ENTRY_DELETED", entry.ID); err != nil {

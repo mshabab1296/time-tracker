@@ -1,11 +1,16 @@
 import { useTeam } from './useTeam'
+import { TeamPagination } from './TeamPagination'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { ActionsMenu } from '../../components/ui/ActionsMenu'
 
 export function TeamPage() {
   const {
+    organizationID,
     isAdmin,
     members,
     removeMember,
+    changeMemberRole,
+    changingRoleMemberID,
     incoming,
     decide,
     invite,
@@ -49,22 +54,46 @@ export function TeamPage() {
       {isAdmin && (
         <section className="card">
           <h2>Members</h2>
-          {members.map((member) => (
-            <div className="member-row" key={member.id}>
-              <span className="avatar small">{member.name.slice(0, 1).toUpperCase()}</span>
-              <span>
-                <strong>{member.name}</strong>
-                <small>
-                  {member.email} · {member.role}
-                </small>
-              </span>
-              {member.role === 'MEMBER' && (
-                <button className="link" onClick={() => void removeMember(member)}>
-                  Remove
-                </button>
-              )}
-            </div>
-          ))}
+          <TeamPagination
+            key={organizationID}
+            items={members}
+            label="Members"
+            renderItem={(member) => (
+              <div className="member-row" key={member.id}>
+                <span className="avatar small">{member.name.slice(0, 1).toUpperCase()}</span>
+                <span>
+                  <strong>{member.name}</strong>
+                  <small>
+                    {member.email} · {member.role}
+                  </small>
+                </span>
+                {member.role !== 'ADMIN' && (
+                  <span className="row-actions">
+                    <ActionsMenu
+                      description={member.name}
+                      title="Member actions"
+                      disabled={changingRoleMemberID === member.id}
+                      actions={[
+                        {
+                          label: member.role === 'MEMBER' ? 'Make Manager' : 'Make Member',
+                          disabled: !!changingRoleMemberID,
+                          onSelect: () =>
+                            void changeMemberRole(
+                              member,
+                              member.role === 'MEMBER' ? 'MANAGER' : 'MEMBER',
+                            ),
+                        },
+                        {
+                          label: 'Remove',
+                          onSelect: () => void removeMember(member),
+                        },
+                      ]}
+                    />
+                  </span>
+                )}
+              </div>
+            )}
+          />
         </section>
       )}
       {isAdmin && (
@@ -86,32 +115,37 @@ export function TeamPage() {
           {sent.length > 0 && (
             <div className="invitation-history">
               <h3>Invitations</h3>
-              {sent.map((invitation) => (
-                <div className="assignment-row" key={invitation.id}>
-                  <span>
-                    <strong>{invitation.email}</strong>
-                    <small>{invitation.status}</small>
-                  </span>
-                  {(invitation.status === 'PENDING' || invitation.status === 'EXPIRED') && (
-                    <span className="row-actions">
-                      <button
-                        className="link"
-                        onClick={() => void invitationAction(invitation, 'resend')}
-                      >
-                        Resend
-                      </button>
-                      {invitation.status === 'PENDING' && (
-                        <button
-                          className="danger-link"
-                          onClick={() => void invitationAction(invitation, 'cancel')}
-                        >
-                          Cancel
-                        </button>
-                      )}
+              <TeamPagination
+                key={organizationID}
+                items={sent}
+                label="Sent invitations"
+                renderItem={(invitation) => (
+                  <div className="assignment-row" key={invitation.id}>
+                    <span>
+                      <strong>{invitation.email}</strong>
+                      <small>{invitation.status}</small>
                     </span>
-                  )}
-                </div>
-              ))}
+                    {(invitation.status === 'PENDING' || invitation.status === 'EXPIRED') && (
+                      <span className="row-actions">
+                        <button
+                          className="link"
+                          onClick={() => void invitationAction(invitation, 'resend')}
+                        >
+                          Resend
+                        </button>
+                        {invitation.status === 'PENDING' && (
+                          <button
+                            className="link"
+                            onClick={() => void invitationAction(invitation, 'cancel')}
+                          >
+                            Cancel
+                          </button>
+                        )}
+                      </span>
+                    )}
+                  </div>
+                )}
+              />
             </div>
           )}
         </section>

@@ -40,6 +40,7 @@ func New(database *pgxpool.Pool, logger *slog.Logger, sender platformemail.Sende
 	mux.Handle("PATCH /api/v1/organizations/{organizationID}", organizations.UpdateHandler{Database: database})
 	mux.Handle("GET /api/v1/organizations/{organizationID}/members", organizations.MembersHandler{Database: database})
 	mux.Handle("DELETE /api/v1/organizations/{organizationID}/members/{userID}", organizations.RemoveMemberHandler{Database: database})
+	mux.Handle("PATCH /api/v1/organizations/{organizationID}/members/{userID}/role", organizations.MemberRoleHandler{Database: database})
 	mux.Handle("GET /api/v1/organizations/{organizationID}/projects", organizations.ProjectsHandler{Database: database})
 	mux.Handle("POST /api/v1/organizations/{organizationID}/projects", organizations.ProjectsHandler{Database: database})
 	mux.Handle("PATCH /api/v1/organizations/{organizationID}/projects/{projectID}", organizations.ProjectHandler{Database: database})

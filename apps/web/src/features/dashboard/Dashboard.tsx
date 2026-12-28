@@ -38,7 +38,7 @@ function DashboardContent() {
     organizationsLoaded,
     organizationID,
     organization,
-    isAdmin,
+    canManageOperations,
     members,
     trackerUserID,
     setTrackerUserID,
@@ -59,7 +59,7 @@ function DashboardContent() {
       organizationID={organizationID}
       page={page}
       headingAction={
-        page === 'tracker' && isAdmin && organization ? (
+        page === 'tracker' && canManageOperations && organization ? (
           <label className="tracker-member-picker">
             Member
             <SingleSelect
@@ -98,7 +98,7 @@ function DashboardContent() {
         </p>
       )}
       {organization ? (
-        <Routes key={organizationID}>
+        <Routes key={`${organizationID}:${organization.role}`}>
           <Route index element={<Navigate to="/tracker" replace />} />
           <Route path="entries/import" element={<ImportTimesheetPage />} />
           {(Object.keys(pageComponents) as Page[]).map((name) => {

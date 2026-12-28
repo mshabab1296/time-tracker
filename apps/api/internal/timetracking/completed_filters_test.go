@@ -52,6 +52,7 @@ func TestRequestedEntryUserAllMembersRequiresAdmin(t *testing.T) {
 		wantOK     bool
 	}{
 		{"ADMIN", http.StatusOK, true},
+		{"MANAGER", http.StatusOK, true},
 		{"MEMBER", http.StatusForbidden, false},
 	} {
 		t.Run(test.role, func(t *testing.T) {

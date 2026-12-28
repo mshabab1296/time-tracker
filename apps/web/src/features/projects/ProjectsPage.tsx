@@ -7,7 +7,7 @@ import { RenameModal } from './RenameModal'
 export function ProjectsPage() {
   const {
     projects,
-    isAdmin,
+    canManageOperations,
     createResource,
     projectName,
     setProjectName,
@@ -38,7 +38,7 @@ export function ProjectsPage() {
             </div>
             <span className="count-chip">{projects.length}</span>
           </div>
-          {isAdmin && (
+          {canManageOperations && (
             <form className="create-row" onSubmit={(event) => void createResource(event)}>
               <input
                 placeholder="New project name"
@@ -56,11 +56,11 @@ export function ProjectsPage() {
                 <div className="resource-row" key={project.id}>
                   <span>
                     <strong>{project.name}</strong>
-                    {isAdmin && (
+                    {canManageOperations && (
                       <small>{project.assignedMemberIds?.length ?? 0} Members assigned</small>
                     )}
                   </span>
-                  {isAdmin && (
+                  {canManageOperations && (
                     <span className="row-actions">
                       <IconButton
                         label={`Rename ${project.name}`}
@@ -70,7 +70,6 @@ export function ProjectsPage() {
                       <IconButton
                         label={`Delete ${project.name}`}
                         icon="⌫"
-                        danger
                         onClick={() => void deleteResource(project)}
                       />
                     </span>
@@ -86,7 +85,7 @@ export function ProjectsPage() {
             )}
           </div>
         </section>
-        {isAdmin && (
+        {canManageOperations && (
           <section className="card">
             <h2>Assignments</h2>
             <p className="muted">Only assigned Members can choose a project.</p>
@@ -107,12 +106,11 @@ export function ProjectsPage() {
                       <strong>{member.name}</strong>
                       <small>{member.email}</small>
                     </span>
-                    <button
-                      className="link"
-                      onClick={() => void changeAssignment(member.id, 'unassign')}
-                    >
-                      Remove
-                    </button>
+                    <IconButton
+                        label={`Remove ${member.name} from this project`}
+                        icon="⌫"
+                        onClick={() => void changeAssignment(member.id, 'unassign')}
+                      />
                   </div>
                 ))
               ) : (

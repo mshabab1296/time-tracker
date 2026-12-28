@@ -5,7 +5,7 @@ import { firstDayOfMonth, localDate } from '../../utils/time'
 import { useWorkspace } from '../dashboard/WorkspaceContext'
 
 export function useReports() {
-  const { organizationID, isAdmin, user, members, projects, tags, setMessage } = useWorkspace()
+  const { organizationID, canManageOperations, user, members, projects, tags, setMessage } = useWorkspace()
   const [report, setReport] = useState<ReportPage | null>(null)
   const [summary, setSummary] = useState<SummaryPage | null>(null)
   const [analytics, setAnalytics] = useState<ReportAnalytics | null>(null)
@@ -15,8 +15,8 @@ export function useReports() {
   const [timezoneSource, setTimezoneSource] = useState<'user' | 'organization'>('user')
 
   useEffect(() => {
-    setTimezoneSource(isAdmin ? 'organization' : 'user')
-  }, [isAdmin])
+    setTimezoneSource(canManageOperations ? 'organization' : 'user')
+  }, [canManageOperations])
 
   const [reportStartDate, setReportStartDate] = useState(firstDayOfMonth)
 
@@ -61,7 +61,7 @@ export function useReports() {
       limit: '25',
       offset: String(offset),
     })
-    if (isAdmin) reportUserIDs.forEach((id) => parameters.append('userId', id))
+    if (canManageOperations) reportUserIDs.forEach((id) => parameters.append('userId', id))
     reportProjectIDs.forEach((id) => parameters.append('projectId', id))
     reportTicketIDs.forEach((id) => parameters.append('ticketId', id))
     reportTagIDs.forEach((id) => parameters.append('tagId', id))
@@ -223,7 +223,7 @@ export function useReports() {
     setReportStartDate,
     reportEndDate,
     setReportEndDate,
-    isAdmin,
+    canManageOperations,
     changeTimezoneSource,
     setReportUserIDs,
     reportUserIDs,

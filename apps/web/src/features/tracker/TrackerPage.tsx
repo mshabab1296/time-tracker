@@ -14,6 +14,7 @@ import { Modal } from '../../components/ui/Modal'
 import { ModalFooter } from '../../components/ui/ModalFooter'
 import { TagMultiSelect } from '../../components/ui/TagMultiSelect'
 import { SingleSelect } from '../../components/ui/SingleSelect'
+import { TaskDescriptionInput } from '../../components/ui/TaskDescriptionInput'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { EntryDetailDialog } from '../entries/EntryDetailDialog'
 import { SplitEntryDialog } from '../entries/SplitEntryDialog'
@@ -196,10 +197,6 @@ export function TrackerPage() {
                 </div>
               </div>
               <div className="timer-readonly-field">
-                <span>Task description</span>
-                <div className="timer-readonly-value">{timer.description}</div>
-              </div>
-              <div className="timer-readonly-field">
                 <span>Tags</span>
                 <div className="timer-readonly-value">
                   {timer.tagIds
@@ -207,6 +204,10 @@ export function TrackerPage() {
                     .filter(Boolean)
                     .join(', ') || 'None'}
                 </div>
+              </div>
+              <div className="timer-readonly-field">
+                <span>Task description</span>
+                <div className="timer-readonly-value">{timer.description}</div>
               </div>
             </div>
           ) : timer && timer.organizationId !== organizationID ? (
@@ -237,17 +238,6 @@ export function TrackerPage() {
                   disabled={busy}
                 />
               </label>
-              <label>
-                Task description
-                <input
-                  value={timerDescription}
-                  onChange={(event) => setTimerDescription(event.target.value)}
-                  maxLength={200}
-                  placeholder="Investigating the bug"
-                  required
-                  disabled={busy}
-                />
-              </label>
               <fieldset className="timer-tag-field">
                 <legend>Tags</legend>
                 <TagMultiSelect
@@ -259,6 +249,12 @@ export function TrackerPage() {
                   disabled={busy}
                 />
               </fieldset>
+              <TaskDescriptionInput
+                value={timerDescription}
+                onValueChange={setTimerDescription}
+                required
+                disabled={busy}
+              />
               {timer ? (
                 <button
                   type="button"
@@ -444,17 +440,12 @@ export function TrackerPage() {
             onClose={() => setManualFormOpen(false)}
           />
           <form className="manual-form" onSubmit={(event) => void createManualEntry(event)}>
-            <label>
-              Task description
-              <input
-                value={manualDescription}
-                onChange={(event) => setManualDescription(event.target.value)}
-                maxLength={200}
-                placeholder="Investigating the bug"
-                required
-                autoFocus
-              />
-            </label>
+            <TaskDescriptionInput
+              value={manualDescription}
+              onValueChange={setManualDescription}
+              required
+              autoFocus
+            />
             <label>
               Project
               <SingleSelect

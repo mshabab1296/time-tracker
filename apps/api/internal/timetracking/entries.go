@@ -314,7 +314,7 @@ func requestedTrackerUser(writer http.ResponseWriter, request *http.Request, han
 		return actorID, true
 	}
 	var allowed bool
-	err = handler.Database.QueryRow(request.Context(), `SELECT EXISTS(SELECT 1 FROM memberships actor JOIN memberships target ON target.organization_id = actor.organization_id WHERE actor.organization_id = $1 AND actor.user_id = $2 AND actor.role = 'ADMIN' AND target.user_id = $3)`, organizationID, actorID, targetID).Scan(&allowed)
+	err = handler.Database.QueryRow(request.Context(), `SELECT EXISTS(SELECT 1 FROM memberships actor JOIN memberships target ON target.organization_id = actor.organization_id WHERE actor.organization_id = $1 AND actor.user_id = $2 AND actor.role IN ('ADMIN', 'MANAGER') AND target.user_id = $3)`, organizationID, actorID, targetID).Scan(&allowed)
 	if err != nil || !allowed {
 		respondError(writer, http.StatusForbidden, "FORBIDDEN", "You cannot view this member's tracker.")
 		return uuid.Nil, false

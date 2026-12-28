@@ -6,7 +6,7 @@ import { RenameModal } from '../projects/RenameModal'
 export function TagsPage() {
   const {
     tags,
-    isAdmin,
+    canManageOperations,
     createResource,
     tagName,
     setTagName,
@@ -29,7 +29,7 @@ export function TagsPage() {
           </div>
           <span className="count-chip">{tags.length}</span>
         </div>
-        {isAdmin && (
+        {canManageOperations && (
           <form className="create-row" onSubmit={(event) => void createResource(event)}>
             <input
               placeholder="New tag name"
@@ -46,7 +46,7 @@ export function TagsPage() {
             tags.map((tag) => (
               <div className="tag-card" key={tag.id}>
                 <strong>{tag.name}</strong>
-                {isAdmin && (
+                {canManageOperations && (
                   <span>
                     <IconButton
                       label={`Rename ${tag.name}`}
@@ -56,7 +56,6 @@ export function TagsPage() {
                     <IconButton
                       label={`Delete ${tag.name}`}
                       icon="⌫"
-                      danger
                       onClick={() => void deleteResource(tag)}
                     />
                   </span>

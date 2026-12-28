@@ -1385,7 +1385,7 @@
     },
     "/api/v1/organizations/{organizationID}/members": {
       "get": {
-        "summary": "GET /api/v1/organizations/{organizationID}/members",
+        "summary": "Read organization member roster (Admin or Manager)",
         "operationId": "get__api_v1_organizations_organizationID_members",
         "security": [
           {
@@ -1464,9 +1464,150 @@
         }
       }
     },
+    "/api/v1/organizations/{organizationID}/members/{userID}/role": {
+      "patch": {
+        "summary": "Change an organization member between Member and Manager",
+        "operationId": "patch__api_v1_organizations_organizationID_members_userID_role",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Readable timetracker_csrf cookie value."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Request correlation identifier."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "role"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "MANAGER",
+
+                            "MEMBER"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "error": {
+                      "type": "null"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {"description": "ROLE_CHANGE_HAS_ACTIVE_TIMER: stop the active timer on an unassigned project before demoting", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}},
+          "default": {
+            "description": "Response",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Request correlation identifier."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        },
+        "description": "Requires organization admin access. Member and Manager role changes are reversible. Repeated requests for the current role do not create additional audits. Managers cannot change member roles, and existing Admin roles are protected. Demotion is blocked when a running or paused timer in the organization references an unassigned project.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "role"
+                ],
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "MANAGER",
+
+                      "MEMBER"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/organizations/{organizationID}/members/{userID}": {
       "delete": {
-        "summary": "DELETE /api/v1/organizations/{organizationID}/members/{userID}",
+        "summary": "Remove a Member or Manager (Admin only)",
         "operationId": "delete__api_v1_organizations_organizationID_members_userID",
         "security": [
           {
@@ -2567,7 +2708,7 @@
     },
     "/api/v1/organizations/{organizationID}/timesheet-imports/preview": {
       "post": {
-        "summary": "Preview a supported XLSX timesheet import (organization admins only)",
+        "summary": "Preview a supported XLSX timesheet import (organization Admins or Managers only)",
         "operationId": "previewTimesheetImport",
         "security": [{"sessionCookie": []}],
         "parameters": [{"name": "organizationID", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
@@ -2575,19 +2716,19 @@
         "responses": {
           "200": {"description": "Parsed work rows with raw tags, distinct people, projects and tags across all pages, and duplicate status", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "error", "meta"], "properties": {"data": {"type": "object", "additionalProperties": true}, "error": {"type": "null"}, "meta": {"type": "object"}}}}}},
           "400": {"description": "Invalid workbook", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}},
-          "403": {"description": "Admin access required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}}
+          "403": {"description": "Admin or Manager access required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}}
         }
       }
     },
     "/api/v1/organizations/{organizationID}/timesheet-imports": {
       "get": {
-        "summary": "List recent timesheet import batches (organization admins only)",
+        "summary": "List recent timesheet import batches (organization Admins or Managers only)",
         "operationId": "listTimesheetImports",
         "security": [{"sessionCookie": []}],
         "parameters": [{"name": "organizationID", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
         "responses": {
           "200": {"description": "Recent import batches", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "error", "meta"], "properties": {"data": {"type": "object", "additionalProperties": true}, "error": {"type": "null"}, "meta": {"type": "object"}}}}}},
-          "403": {"description": "Admin access required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}}
+          "403": {"description": "Admin or Manager access required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}}
         }
       },
       "post": {
@@ -2599,7 +2740,7 @@
         "responses": {
           "201": {"description": "Atomic import completed", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "error", "meta"], "properties": {"data": {"type": "object", "additionalProperties": true}, "error": {"type": "null"}, "meta": {"type": "object"}}}}}},
           "400": {"description": "Invalid mapping or workbook", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}},
-          "403": {"description": "Admin access required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}},
+          "403": {"description": "Admin or Manager access required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}},
           "409": {"description": "Workbook already imported (IMPORT_ALREADY_EXISTS), or some entries already imported (DUPLICATE_ENTRIES)", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}},
           "422": {"description": "Invalid or missing tag mapping, or more than 50 mapped tags on one entry (INVALID_TAG_MAPPING)", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}}
         }
@@ -2607,7 +2748,7 @@
     },
     "/api/v1/organizations/{organizationID}/timesheet-imports/{importID}": {
       "delete": {
-        "summary": "Delete an entire imported timesheet batch (organization admins only)",
+        "summary": "Delete an entire imported timesheet batch (organization Admins or Managers only)",
         "operationId": "deleteTimesheetImport",
         "security": [{"sessionCookie": []}],
         "parameters": [
@@ -2616,7 +2757,7 @@
         ],
         "responses": {
           "200": {"description": "Import and its dated work rows were deleted", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "error", "meta"], "properties": {"data": {"type": "object", "additionalProperties": true}, "error": {"type": "null"}, "meta": {"type": "object"}}}}}},
-          "403": {"description": "Admin access required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}},
+          "403": {"description": "Admin or Manager access required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}},
           "404": {"description": "Import not found", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Failure"}}}}
         }
       }
@@ -4969,7 +5110,7 @@
                 }
               ]
             },
-            "description": "Select a member by UUID, or use all for an Admin-only organization-wide list. Omit for your own entries."
+            "description": "Select a member by UUID, or use all for an Admin or Manager organization-wide list. Omit for your own entries."
           },
           {
             "name": "date",
@@ -5957,7 +6098,7 @@
             },
             "style": "form",
             "explode": true,
-            "description": "Repeated UUIDs; an Admin matches any selected member and omitting the filter includes all organization members. A non-Admin can only request their own entries."
+            "description": "Repeated UUIDs; an Admin or Manager matches any selected member and omitting the filter includes all organization members. A regular Member can only request their own entries."
           },
           {
             "name": "projectId",
@@ -6160,7 +6301,7 @@
             },
             "style": "form",
             "explode": true,
-            "description": "Repeated UUIDs; an Admin matches any selected member and omitting the filter includes all organization members. A non-Admin can only request their own entries."
+            "description": "Repeated UUIDs; an Admin or Manager matches any selected member and omitting the filter includes all organization members. A regular Member can only request their own entries."
           },
           {
             "name": "projectId",
@@ -6416,7 +6557,7 @@
             },
             "style": "form",
             "explode": true,
-            "description": "Repeated UUIDs; an Admin matches any selected member and omitting the filter includes all organization members. A non-Admin can only request their own entries."
+            "description": "Repeated UUIDs; an Admin or Manager matches any selected member and omitting the filter includes all organization members. A regular Member can only request their own entries."
           },
           {
             "name": "projectId",
@@ -6759,6 +6900,7 @@
             "type": "string",
             "enum": [
               "ADMIN",
+              "MANAGER",
               "MEMBER"
             ]
           }
@@ -7176,6 +7318,7 @@
             "type": "string",
             "enum": [
               "ADMIN",
+              "MANAGER",
               "MEMBER"
             ]
           },

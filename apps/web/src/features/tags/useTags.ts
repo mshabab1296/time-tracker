@@ -4,7 +4,7 @@ import type { RenameTarget, Tag } from '../../types/domain'
 import { useWorkspace } from '../dashboard/WorkspaceContext'
 
 export function useTags() {
-  const { organizationID, isAdmin, tags, loadResources, setMessage } = useWorkspace()
+  const { organizationID, canManageOperations, tags, loadResources, setMessage } = useWorkspace()
   const [tagName, setTagName] = useState('')
   const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null)
   const [renameName, setRenameName] = useState('')
@@ -58,7 +58,7 @@ export function useTags() {
 
   return {
     tags,
-    isAdmin,
+    canManageOperations,
     tagName,
     setTagName,
     createResource,

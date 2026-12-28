@@ -6,7 +6,7 @@ import { useWorkspace } from '../dashboard/WorkspaceContext'
 import { EditTicketModal } from './EditTicketModal'
 
 export function TicketsPage() {
-  const { organizationID, isAdmin, setMessage } = useWorkspace()
+  const { organizationID, canManageOperations, setMessage } = useWorkspace()
   const [page, setPage] = useState<TicketPage | null>(null)
   const [query, setQuery] = useState('')
   const [offset, setOffset] = useState(0)
@@ -90,7 +90,7 @@ export function TicketsPage() {
         </div>
         <span className="count-chip">{page?.total ?? 0}</span>
       </div>
-      {isAdmin && (
+      {canManageOperations && (
         <form className="ticket-form" onSubmit={(event) => void create(event)}>
           <label>
             Reference
@@ -138,7 +138,7 @@ export function TicketsPage() {
               <strong>{ticket.reference}</strong>
               <small>{ticket.title}</small>
             </div>
-            {isAdmin && (
+            {canManageOperations && (
               <span className="row-actions">
                 <IconButton
                   label={`Edit ${ticket.reference}`}

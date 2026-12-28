@@ -144,11 +144,11 @@ function RankedChart({
 export function ReportAnalyticsPanel({
   analytics,
   loading,
-  isAdmin,
+  canManageOperations,
 }: {
   analytics: ReportAnalytics | null
   loading: boolean
-  isAdmin: boolean
+  canManageOperations: boolean
 }) {
   return (
     <section className="card report-analytics" aria-busy={loading}>
@@ -170,7 +170,7 @@ export function ReportAnalyticsPanel({
         <div className="analytics-grid">
           <TrendChart analytics={analytics} />
           <ProjectChart items={analytics.projects} total={analytics.totalDurationSeconds} />
-          {isAdmin && <RankedChart title="Time by member" items={analytics.members} />}
+          {canManageOperations && <RankedChart title="Time by member" items={analytics.members} />}
           <RankedChart
             title="Top tickets"
             items={analytics.tickets}

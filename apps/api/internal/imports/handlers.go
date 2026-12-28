@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/fortune-tech/time-tracker/apps/api/internal/auth"
+	"github.com/fortune-tech/time-tracker/apps/api/internal/permissions"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -153,6 +154,9 @@ func (handler Handler) Commit(writer http.ResponseWriter, request *http.Request)
 	// the duplicate checks below.
 	if _, err := tx.Exec(request.Context(), `SELECT pg_advisory_xact_lock(hashtextextended('timesheet_import:' || $1::text, 0))`, organizationID.String()); err != nil {
 		respondError(writer, 500, "INTERNAL_ERROR", "Unable to start the import.")
+		return
+	}
+	if !lockImportAccess(writer, request, tx, organizationID, actorID) {
 		return
 	}
 	var sameFile bool
@@ -324,7 +328,7 @@ func (handler Handler) List(writer http.ResponseWriter, request *http.Request) {
 }
 
 func (handler Handler) Delete(writer http.ResponseWriter, request *http.Request) {
-	organizationID, _, ok := handler.authorize(writer, request, true)
+	organizationID, actorID, ok := handler.authorize(writer, request, true)
 	if !ok {
 		return
 	}
@@ -333,7 +337,16 @@ func (handler Handler) Delete(writer http.ResponseWriter, request *http.Request)
 		respondError(writer, 400, "VALIDATION_ERROR", "Import identifier is invalid.")
 		return
 	}
-	command, err := handler.Database.Exec(request.Context(), `DELETE FROM timesheet_imports WHERE id = $1 AND organization_id = $2`, importID, organizationID)
+	tx, err := handler.Database.Begin(request.Context())
+	if err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to remove the import.")
+		return
+	}
+	defer tx.Rollback(request.Context())
+	if !lockImportAccess(writer, request, tx, organizationID, actorID) {
+		return
+	}
+	command, err := tx.Exec(request.Context(), `DELETE FROM timesheet_imports WHERE id = $1 AND organization_id = $2`, importID, organizationID)
 	if err != nil {
 		respondError(writer, 500, "INTERNAL_ERROR", "Unable to remove the import.")
 		return
@@ -342,7 +355,23 @@ func (handler Handler) Delete(writer http.ResponseWriter, request *http.Request)
 		respondError(writer, 404, "IMPORT_NOT_FOUND", "Import not found.")
 		return
 	}
+	if err := tx.Commit(request.Context()); err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to remove the import.")
+		return
+	}
 	respond(writer, 200, map[string]any{"deleted": true})
+}
+
+func lockImportAccess(writer http.ResponseWriter, request *http.Request, tx pgx.Tx, organizationID, actorID uuid.UUID) bool {
+	allowed, err := permissions.LockOperationalRole(request.Context(), tx, organizationID, actorID)
+	if err != nil {
+		respondError(writer, 500, "INTERNAL_ERROR", "Unable to verify import access.")
+		return false
+	}
+	if !allowed {
+		respondError(writer, 403, "FORBIDDEN", "Only an organization admin or manager can import timesheets.")
+	}
+	return allowed
 }
 
 func (handler Handler) authorize(writer http.ResponseWriter, request *http.Request, write bool) (uuid.UUID, uuid.UUID, bool) {
@@ -362,8 +391,8 @@ func (handler Handler) authorize(writer http.ResponseWriter, request *http.Reque
 		return uuid.Nil, uuid.Nil, false
 	}
 	var role string
-	if err := handler.Database.QueryRow(request.Context(), `SELECT role FROM memberships WHERE organization_id = $1 AND user_id = $2`, organizationID, actorID).Scan(&role); err != nil || role != "ADMIN" {
-		respondError(writer, 403, "FORBIDDEN", "Only an organization admin can import timesheets.")
+	if err := handler.Database.QueryRow(request.Context(), `SELECT role FROM memberships WHERE organization_id = $1 AND user_id = $2`, organizationID, actorID).Scan(&role); err != nil || !permissions.CanManageOperations(role) {
+		respondError(writer, 403, "FORBIDDEN", "Only an organization admin or manager can import timesheets.")
 		return uuid.Nil, uuid.Nil, false
 	}
 	return organizationID, actorID, true

@@ -31,7 +31,7 @@ export function ImportTimesheetPage() {
   const navigate = useNavigate()
   const {
     organizationID,
-    isAdmin,
+    canManageOperations,
     members,
     projects,
     tags,
@@ -61,7 +61,7 @@ export function ImportTimesheetPage() {
   const [deletingID, setDeletingID] = useState('')
 
   useEffect(() => {
-    if (!isAdmin) return
+    if (!canManageOperations) return
     let active = true
     void api<{ items: ImportBatch[] }>(`/organizations/${organizationID}/timesheet-imports`)
       .then((response) => {
@@ -71,7 +71,7 @@ export function ImportTimesheetPage() {
     return () => {
       active = false
     }
-  }, [organizationID, isAdmin])
+  }, [organizationID, canManageOperations])
 
   async function removeImport(id: string) {
     setBusy(true)
@@ -195,7 +195,7 @@ export function ImportTimesheetPage() {
     preview.people.every((name) => people[name]) &&
     preview.projects.every((name) => projectMap[name])
 
-  if (!isAdmin) return <Navigate to="/entries" replace />
+  if (!canManageOperations) return <Navigate to="/entries" replace />
 
   return (
     <div className="import-timesheet-page">

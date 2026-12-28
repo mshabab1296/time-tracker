@@ -4,6 +4,7 @@ import { Modal } from '../../components/ui/Modal'
 import { ModalFooter } from '../../components/ui/ModalFooter'
 import { ModalHeader } from '../../components/ui/ModalHeader'
 import { SingleSelect } from '../../components/ui/SingleSelect'
+import { TaskDescriptionInput } from '../../components/ui/TaskDescriptionInput'
 import { TagMultiSelect } from '../../components/ui/TagMultiSelect'
 import type { SplitPart, SplitPreview, SplitSource } from '../../types/domain'
 import {
@@ -266,16 +267,13 @@ export function SplitEntryDialog({ entryID, onClose }: { entryID: string; onClos
               />
             </label>
           )}
-          <label>
-            New task description
-            <input
-              value={description}
-              onChange={(event) => change(setDescription)(event.target.value)}
-              maxLength={200}
-              placeholder="What did you switch to?"
-              required
-            />
-          </label>
+          <TaskDescriptionInput
+            label="New task description"
+            value={description}
+            onValueChange={change(setDescription)}
+            placeholder="What did you switch to?"
+            required
+          />
           <div className="split-entry-fields">
             <label>
               Project

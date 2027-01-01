@@ -46,3 +46,38 @@ func TestLoadFindsParentDotEnvWithoutOverridingProcessEnvironment(t *testing.T) 
 		t.Fatalf("process environment should win: config=%+v err=%v", config, err)
 	}
 }
+
+func TestLoadSMTPConfiguration(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("DATABASE_URL", "test-db")
+	for _, tc := range []struct {
+		name, provider, username, password, tls string
+		wantTLS, wantError                      bool
+	}{
+		{name: "Mailpit defaults", provider: "smtp"},
+		{name: "authenticated TLS", provider: "smtp", username: "mail-user", password: "test-password", tls: "true", wantTLS: true},
+		{name: "TLS without authentication", provider: "smtp", tls: "true", wantTLS: true},
+		{name: "missing password", provider: "smtp", username: "mail-user", tls: "true", wantError: true},
+		{name: "missing username", provider: "smtp", password: "test-password", tls: "true", wantError: true},
+		{name: "insecure credentials", provider: "smtp", username: "mail-user", password: "test-password", tls: "false", wantError: true},
+		{name: "invalid TLS value", provider: "smtp", tls: "typo", wantError: true},
+		{name: "SES ignores SMTP settings", provider: "ses", username: "unused", tls: "typo"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("EMAIL_PROVIDER", tc.provider)
+			t.Setenv("SMTP_USERNAME", tc.username)
+			t.Setenv("SMTP_PASSWORD", tc.password)
+			t.Setenv("SMTP_TLS", tc.tls)
+			cfg, err := Load()
+			if (err != nil) != tc.wantError {
+				t.Fatalf("unexpected config error: %v", err)
+			}
+			if err == nil && cfg.SMTPTLS != tc.wantTLS {
+				t.Fatalf("SMTP TLS = %v, want %v", cfg.SMTPTLS, tc.wantTLS)
+			}
+			if err == nil && tc.provider == "smtp" && (cfg.SMTPUsername != tc.username || cfg.SMTPPassword != tc.password) {
+				t.Fatal("SMTP credentials were not loaded")
+			}
+		})
+	}
+}

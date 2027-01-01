@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
+import { useLogout } from '../auth/useLogout'
 import type { Notice } from '../../types/notice'
 import type {
   Invitation,
@@ -31,6 +32,7 @@ export function useWorkspaceState(initialUser: User, onLogout: () => void) {
   const [sent, setSent] = useState<SentInvitation[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [entriesRevision, setEntriesRevision] = useState(0)
+  const [ownTimerRevision, setOwnTimerRevision] = useState(0)
   const [resourceScope, setResourceScope] = useState('')
   const organizationRequest = useRef(0)
   const resourceRequest = useRef(0)
@@ -112,10 +114,14 @@ export function useWorkspaceState(initialUser: User, onLogout: () => void) {
     if (!result.error) setIncoming(result.data)
   }, [])
   const notifyEntriesChanged = useCallback(() => setEntriesRevision((value) => value + 1), [])
-  const logout = useCallback(async () => {
-    await api<unknown>('/auth/logout', { method: 'POST' })
-    onLogout()
-  }, [onLogout])
+  const logoutState = useLogout({
+    onLogout,
+    onError: (message) => setMessage(message, 'error'),
+    onTimerStopped: () => {
+      notifyEntriesChanged()
+      setOwnTimerRevision((value) => value + 1)
+    },
+  })
 
   useEffect(() => {
     void loadOrganizations()
@@ -177,7 +183,8 @@ export function useWorkspaceState(initialUser: User, onLogout: () => void) {
     loadResources,
     loadIncoming,
     entriesRevision,
+    ownTimerRevision,
     notifyEntriesChanged,
-    logout,
+    ...logoutState,
   }
 }

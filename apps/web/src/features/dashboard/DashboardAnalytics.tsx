@@ -1,5 +1,6 @@
 import type { AnalyticsGroup, ReportAnalytics } from '../../types/domain'
 import { hoursMinutes } from '../../utils/time'
+import { calendarDayCount } from './dashboardDates'
 
 const colors = [
   'var(--chart-1)',
@@ -9,11 +10,6 @@ const colors = [
   'var(--chart-5)',
   'var(--chart-6)',
 ]
-
-function dateLabel(value: string) {
-  const [year, month, day] = value.split('-')
-  return `${day}/${month}/${year}`
-}
 
 function dateBuckets(analytics: ReportAnalytics): AnalyticsGroup[] {
   const values = new Map(analytics.dates.map((item) => [item.key, item]))
@@ -141,7 +137,7 @@ function RankedChart({
   )
 }
 
-export function ReportAnalyticsPanel({
+export function DashboardAnalytics({
   analytics,
   loading,
   canManageOperations,
@@ -150,22 +146,59 @@ export function ReportAnalyticsPanel({
   loading: boolean
   canManageOperations: boolean
 }) {
+  const metrics = [
+    { label: 'Total tracked', value: analytics && hoursMinutes(analytics.totalDurationSeconds) },
+    {
+      label: 'Daily average',
+      value:
+        analytics &&
+        hoursMinutes(
+          Math.floor(
+            analytics.totalDurationSeconds /
+              calendarDayCount(analytics.startDate, analytics.endDate),
+          ),
+        ),
+      note: 'Per calendar day',
+    },
+    ...(canManageOperations
+      ? [
+          {
+            label: 'Active members',
+            value:
+              analytics && analytics.members.filter((member) => member.durationSeconds > 0).length,
+            note: 'Members with tracked time',
+          },
+        ]
+      : []),
+    {
+      label: 'Projects worked on',
+      value:
+        analytics && analytics.projects.filter((project) => project.durationSeconds > 0).length,
+    },
+  ]
   return (
-    <section className="card report-analytics" aria-busy={loading}>
-      <div className="section-heading">
-        <div>
-          <h2>Analytics</h2>
-          <p>
-            {analytics
-              ? `${dateLabel(analytics.startDate)} – ${dateLabel(analytics.endDate)} · ${analytics.timezone} · Full filtered report`
-              : 'Charts use the full filtered report.'}
-          </p>
-        </div>
+    <section className="dashboard-analytics" aria-label="Time analytics" aria-busy={loading}>
+      <div className="dashboard-metrics">
+        {metrics.map((metric) => (
+          <div className="card dashboard-metric" key={metric.label}>
+            <span className="muted">{metric.label}</span>
+            <strong>{metric.value ?? '—'}</strong>
+            {'note' in metric && <small className="muted">{metric.note}</small>}
+          </div>
+        ))}
       </div>
       {!analytics ? (
-        <p className="muted">{loading ? 'Loading analytics…' : 'Run a report to see analytics.'}</p>
+        <div className="card">
+          <p className="muted" role="status">
+            Loading analytics…
+          </p>
+        </div>
       ) : analytics.totalDurationSeconds === 0 ? (
-        <p className="muted">No tracked time matches these filters.</p>
+        <div className="card">
+          <p className="muted" role="status">
+            No tracked time matches these filters.
+          </p>
+        </div>
       ) : (
         <div className="analytics-grid">
           <TrendChart analytics={analytics} />

@@ -16,6 +16,7 @@ export function ProjectsPage() {
     assignmentProjectID,
     setAssignmentProjectID,
     assigned,
+    unassignmentLabel,
     changeAssignment,
     assignable,
     assignmentMemberID,
@@ -107,7 +108,7 @@ export function ProjectsPage() {
                       <small>{member.email}</small>
                     </span>
                     <IconButton
-                        label={`Remove ${member.name} from this project`}
+                        label={unassignmentLabel(member.name)}
                         icon="⌫"
                         onClick={() => void changeAssignment(member.id, 'unassign')}
                       />

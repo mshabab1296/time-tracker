@@ -2,6 +2,7 @@ import { Link, Navigate, Route, Routes, useLocation } from 'react-router'
 import { pages as pageDetails } from '../../app/navigation'
 import { DashboardLayout } from '../../components/layout/DashboardLayout'
 import { SingleSelect } from '../../components/ui/SingleSelect'
+import { LogoutTimerDialog } from '../auth/LogoutTimerDialog'
 import type { Page, User } from '../../types/domain'
 import { EntriesPage } from '../entries/EntriesPage'
 import { ImportTimesheetPage } from '../entries/ImportTimesheetPage'
@@ -15,8 +16,10 @@ import { TeamPage } from '../team/TeamPage'
 import { TrackerPage } from '../tracker/TrackerPage'
 import { useWorkspace } from './WorkspaceContext'
 import { WorkspaceProvider } from './WorkspaceProvider'
+import { DashboardPage } from './DashboardPage'
 
 const pageComponents = {
+  dashboard: DashboardPage,
   tracker: TrackerPage,
   entries: EntriesPage,
   reports: ReportsPage,
@@ -47,6 +50,11 @@ function DashboardContent() {
     dismissNotice,
     selectOrganization,
     logout,
+    logoutTimer,
+    logoutBusy,
+    logoutError,
+    confirmLogout,
+    cancelLogout,
   } = useWorkspace()
   const isOrganizationSetup = organizationsLoaded && !organization
 
@@ -90,6 +98,15 @@ function DashboardContent() {
       onOrganizationChange={selectOrganization}
       onLogout={() => void logout()}
     >
+      {logoutTimer && (
+        <LogoutTimerDialog
+          timer={logoutTimer}
+          busy={logoutBusy}
+          error={logoutError}
+          onConfirm={(stop) => void confirmLogout(stop)}
+          onClose={cancelLogout}
+        />
+      )}
       {incoming.length > 0 && (
         <p className="notice" role="status">
           You have {incoming.length} pending organization{' '}

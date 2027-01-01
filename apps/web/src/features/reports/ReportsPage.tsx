@@ -8,7 +8,6 @@ import { SingleSelect } from '../../components/ui/SingleSelect'
 import { ReportEntityFilter } from './ReportEntityFilter'
 import { ReportDownloadMenu } from './ReportDownloadMenu'
 import { ReportGroupByFilter, ReportGroupOrder } from './ReportGroupByFilter'
-import { ReportAnalyticsPanel } from './ReportAnalyticsPanel'
 
 function reportDateLabel(date: string) {
   const [year, month, day] = date.split('-')
@@ -21,8 +20,6 @@ export function ReportsPage() {
     selectReportView,
     report,
     summary,
-    analytics,
-    analyticsLoading,
     groupingDirty,
     timezoneSource,
     reportStartDate,
@@ -150,7 +147,6 @@ export function ReportsPage() {
           </div>
         </div>
       </section>
-      <ReportAnalyticsPanel analytics={analytics} loading={analyticsLoading} canManageOperations={canManageOperations} />
       <section className="card report-results">
         <div className="section-heading">
           <div>

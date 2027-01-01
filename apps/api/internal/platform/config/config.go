@@ -13,6 +13,9 @@ type Config struct {
 	APIAddress    string
 	DatabaseURL   string
 	SMTPAddress   string
+	SMTPUsername  string
+	SMTPPassword  string
+	SMTPTLS       bool
 	EmailFrom     string
 	WebBaseURL    string
 	CookieSecure  bool
@@ -30,6 +33,21 @@ func Load() (Config, error) {
 	}
 	if cfg.EmailProvider != "smtp" && cfg.EmailProvider != "ses" {
 		return Config{}, fmt.Errorf("EMAIL_PROVIDER must be smtp or ses")
+	}
+	if cfg.EmailProvider == "smtp" {
+		cfg.SMTPUsername = os.Getenv("SMTP_USERNAME")
+		cfg.SMTPPassword = os.Getenv("SMTP_PASSWORD")
+		var err error
+		cfg.SMTPTLS, err = strconv.ParseBool(valueOrDefault("SMTP_TLS", "false"))
+		if err != nil {
+			return Config{}, fmt.Errorf("SMTP_TLS must be a boolean")
+		}
+		if (cfg.SMTPUsername == "") != (cfg.SMTPPassword == "") {
+			return Config{}, fmt.Errorf("SMTP_USERNAME and SMTP_PASSWORD must both be set for authentication")
+		}
+		if cfg.SMTPUsername != "" && !cfg.SMTPTLS {
+			return Config{}, fmt.Errorf("SMTP authentication requires SMTP_TLS=true")
+		}
 	}
 	return cfg, nil
 }

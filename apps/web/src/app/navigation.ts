@@ -1,6 +1,11 @@
 import type { Page } from '../types/domain'
 
 export const pages: Record<Page, { icon: string; title: string; description: string }> = {
+  dashboard: {
+    icon: '\u25a6',
+    title: 'Dashboard',
+    description: 'See how tracked time is distributed across your workspace.',
+  },
   tracker: {
     icon: '◷',
     title: 'Tracker',

@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type APIResponse } from '../../api/client'
-import type { ReportAnalytics, ReportPage, SummaryPage, SummaryValue } from '../../types/domain'
+import type { ReportPage, SummaryPage, SummaryValue } from '../../types/domain'
 import { firstDayOfMonth, localDate } from '../../utils/time'
 import { useWorkspace } from '../dashboard/WorkspaceContext'
 
 export function useReports() {
-  const { organizationID, canManageOperations, user, members, projects, tags, setMessage } = useWorkspace()
+  const { organizationID, canManageOperations, user, members, projects, tags, setMessage } =
+    useWorkspace()
   const [report, setReport] = useState<ReportPage | null>(null)
   const [summary, setSummary] = useState<SummaryPage | null>(null)
-  const [analytics, setAnalytics] = useState<ReportAnalytics | null>(null)
-  const [analyticsLoading, setAnalyticsLoading] = useState(false)
   const [reportView, setReportView] = useState<'summary' | 'detailed'>('summary')
 
   const [timezoneSource, setTimezoneSource] = useState<'user' | 'organization'>('user')
@@ -43,9 +42,6 @@ export function useReports() {
   const pendingRequests = useRef(0)
   const requestSequence = useRef({ summary: 0, detailed: 0 })
   const inFlight = useRef({ summary: '', detailed: '' })
-  const analyticsQuery = useRef('')
-  const analyticsInFlight = useRef('')
-  const analyticsSequence = useRef(0)
 
   function reportParameters(
     view: 'summary' | 'detailed',
@@ -79,7 +75,6 @@ export function useReports() {
     dateGrouping = appliedDateGrouping,
   ) {
     if (!organizationID) return
-    if (offset === 0) void loadAnalytics()
     const parameters = reportParameters(view, offset, groups, dateGrouping)
     const requestQuery = parameters.toString()
     if (inFlight.current[view] === requestQuery) return
@@ -113,29 +108,6 @@ export function useReports() {
       if (inFlight.current[view] === requestQuery) inFlight.current[view] = ''
       pendingRequests.current--
       setReportLoading(pendingRequests.current > 0)
-    }
-  }
-
-  async function loadAnalytics() {
-    const query = reportParameters('detailed').toString()
-    if (analyticsQuery.current === query || analyticsInFlight.current === query) return
-    analyticsInFlight.current = query
-    const sequence = ++analyticsSequence.current
-    setAnalytics(null)
-    setAnalyticsLoading(true)
-    try {
-      const result = await api<ReportAnalytics>(`/reports/analytics?${query}`)
-      if (sequence !== analyticsSequence.current) return
-      if (result.error) setMessage(result.error.message, 'error')
-      else {
-        setAnalytics(result.data)
-        analyticsQuery.current = query
-      }
-    } catch {
-      if (sequence === analyticsSequence.current) setMessage('Unable to load analytics.', 'error')
-    } finally {
-      if (analyticsInFlight.current === query) analyticsInFlight.current = ''
-      if (sequence === analyticsSequence.current) setAnalyticsLoading(false)
     }
   }
 
@@ -199,10 +171,6 @@ export function useReports() {
     setTimezoneSource(source)
     setReport(null)
     setSummary(null)
-    setAnalytics(null)
-    analyticsQuery.current = ''
-    analyticsSequence.current++
-    setAnalyticsLoading(false)
     setReportQueries({ summary: '', detailed: '' })
   }
 
@@ -215,8 +183,6 @@ export function useReports() {
     selectReportView,
     report,
     summary,
-    analytics,
-    analyticsLoading,
     groupingDirty,
     timezoneSource,
     reportStartDate,

@@ -79,6 +79,10 @@ func TestTimerStateFlowAndRetries(t *testing.T) {
 	if refreshed.Code != http.StatusOK || decodeEntry(t, refreshed).Data.Status != "RUNNING" {
 		t.Fatalf("active timer after refresh status=%d body=%s", refreshed.Code, refreshed.Body.String())
 	}
+	ownActive := invokeAt(t, handler.OwnActive, http.MethodGet, "/api/v1/timer/active/self?organizationId="+newID(t).String()+"&userId="+newID(t).String(), "", rawSession, "")
+	if ownActive.Code != http.StatusOK || decodeEntry(t, ownActive).Data.ID != active.Data.ID {
+		t.Fatalf("own active timer must ignore selected organization and tracker user: status=%d body=%s", ownActive.Code, ownActive.Body.String())
+	}
 	if retry := invoke(t, handler.Start, http.MethodPost, startBody, rawSession, csrfToken); retry.Code != http.StatusOK {
 		t.Fatalf("same start retry status=%d body=%s", retry.Code, retry.Body.String())
 	}
@@ -110,10 +114,20 @@ func TestTimerStateFlowAndRetries(t *testing.T) {
 		if got := decodeEntry(t, recorder).Data.Status; got != step.status {
 			t.Fatalf("%s status=%q want %q", step.name, got, step.status)
 		}
+		if step.status == "PAUSED" {
+			paused := invokeAt(t, handler.OwnActive, http.MethodGet, "/api/v1/timer/active/self", "", rawSession, "")
+			if paused.Code != http.StatusOK || decodeEntry(t, paused).Data.Status != "PAUSED" {
+				t.Fatalf("own paused timer status=%d body=%s", paused.Code, paused.Body.String())
+			}
+		}
 	}
 	activeRecorder := invokeAt(t, handler.Active, http.MethodGet, "/api/v1/timer?organizationId="+organizationID.String(), "", rawSession, "")
 	if activeRecorder.Code != http.StatusOK || !bytes.Contains(activeRecorder.Body.Bytes(), []byte(`"data":null`)) {
 		t.Fatalf("active after stop status=%d body=%s", activeRecorder.Code, activeRecorder.Body.String())
+	}
+	ownStopped := invokeAt(t, handler.OwnActive, http.MethodGet, "/api/v1/timer/active/self", "", rawSession, "")
+	if ownStopped.Code != http.StatusOK || !bytes.Contains(ownStopped.Body.Bytes(), []byte(`"data":null`)) {
+		t.Fatalf("own active after stop status=%d body=%s", ownStopped.Code, ownStopped.Body.String())
 	}
 	todayRecorder := invokeAt(t, handler.TodayEntries, http.MethodGet, "/api/v1/time-entries/today?organizationId="+organizationID.String(), "", rawSession, "")
 	if todayRecorder.Code != http.StatusOK || !bytes.Contains(todayRecorder.Body.Bytes(), []byte(`"projectName":"Other"`)) {

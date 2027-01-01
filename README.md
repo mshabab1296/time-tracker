@@ -24,6 +24,27 @@ For local verification and password-reset messages, open Mailpit at `http://loca
 
 Production deployments must use HTTPS and set `COOKIE_SECURE=true`.
 
+## Production email
+
+The API supports any SMTP server offering PLAIN authentication over TLS, as well as Amazon SES. Local Mailpit continues to work with the defaults in `.env.example`.
+
+For example, to use Gmail on a VPS, set the following environment variables on the production API:
+
+```dotenv
+EMAIL_PROVIDER=smtp
+SMTP_ADDRESS=smtp.gmail.com:587
+SMTP_TLS=true
+SMTP_USERNAME=your-account@gmail.com
+SMTP_PASSWORD=<google-app-password>
+EMAIL_FROM=your-account@gmail.com
+WEB_BASE_URL=https://yourdomain.com
+COOKIE_SECURE=true
+```
+
+Use a dedicated Gmail account with 2-Step Verification enabled and an app password (not the account password). Keep the password in the deployment's private environment or secret store, never in Git. The SMTP provider must authorize the configured sender address, and the VPS must allow outbound connections to the SMTP port.
+
+`SMTP_TLS=true` requires STARTTLS and verifies the server certificate; on port 465 it uses implicit TLS instead. Both SMTP credentials must be supplied together and authentication is rejected without TLS. For SES, use `EMAIL_PROVIDER=ses`, `AWS_REGION`, an authorized `EMAIL_FROM`, and AWS credentials instead.
+
 ## Import a Quidlo timesheet
 
 After applying migrations, sign in as an organization Admin and open **Entries → Import timesheet**. Upload the Quidlo XLSX export, review the row count and sample, map each person to a member and review existing or new projects, then import. The importer skips Quidlo total and month rows and stores dated durations without inventing start or end times. Imported work appears in Tracker totals, Entries, Reports, and report downloads. Recent import batches can be removed from the same dialog. For each source tag, select a workspace tag, create one with the source name, or choose Ignore. Names match automatically regardless of case.

@@ -162,6 +162,25 @@ func (handler Handler) Active(writer http.ResponseWriter, request *http.Request)
 	respondEntry(writer, http.StatusOK, active, time.Now().UTC())
 }
 
+// OwnActive is independent of the selected organization and always uses the
+// authenticated user's ID, even when a manager is viewing someone else's tracker.
+func (handler Handler) OwnActive(writer http.ResponseWriter, request *http.Request) {
+	userID, ok := auth.AuthenticatedUserIDForRead(writer, request, handler.Database)
+	if !ok {
+		return
+	}
+	active, found, err := loadActive(request, handler.Database, userID, false)
+	if err != nil {
+		respondError(writer, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load active timer.")
+		return
+	}
+	if !found || (active.Status != "RUNNING" && active.Status != "PAUSED") {
+		respond(writer, http.StatusOK, nil)
+		return
+	}
+	respondEntry(writer, http.StatusOK, active, time.Now().UTC())
+}
+
 func (handler Handler) Pause(writer http.ResponseWriter, request *http.Request) {
 	handler.transition(writer, request, "PAUSE")
 }

@@ -20,6 +20,7 @@ export function useTracker() {
     tags,
     setMessage,
     entriesRevision,
+    ownTimerRevision,
     notifyEntriesChanged,
   } = useWorkspace()
   const selectedTimezone =
@@ -329,7 +330,7 @@ export function useTracker() {
   }
   useEffect(() => {
     void loadTimer()
-  }, [loadTimer])
+  }, [loadTimer, ownTimerRevision])
   useEffect(() => {
     void loadTodayEntries()
   }, [loadTodayEntries, entriesRevision])

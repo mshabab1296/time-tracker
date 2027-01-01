@@ -41,7 +41,7 @@ The frontend shall determine the authenticated state by calling `GET /api/v1/aut
 
 ## 6. Email Delivery
 
-Invitation, email-verification, and password-reset messages shall be sent through Amazon SES behind a Go email-sender interface. This keeps the application independent of a particular provider and permits a mock sender during local development and tests.
+Invitation, email-verification, and password-reset messages shall be sent through a configurable Go email-sender interface. Supported providers are authenticated SMTP over TLS and Amazon SES, with unauthenticated Mailpit for local development and a mock sender for tests. The hosting provider is independent of the email provider.
 
 Email delivery is synchronous in V1. No background queue or retry worker shall be used; users and administrators may use the applicable resend flow after a temporary provider failure.
 

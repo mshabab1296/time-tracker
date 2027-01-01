@@ -6,6 +6,8 @@ import type { User } from '../../types/domain'
 import { ForgotPasswordPage } from './ForgotPasswordPage'
 import { LoginPage } from './LoginPage'
 import { RegisterPage } from './RegisterPage'
+import { LogoutTimerDialog } from './LogoutTimerDialog'
+import { useLogout } from './useLogout'
 
 export function InvitationLanding({
   user,
@@ -25,7 +27,14 @@ export function InvitationLanding({
   const attempted = useRef('')
   const [error, setError] = useState('')
   const [accountMismatch, setAccountMismatch] = useState(false)
-  const [switchingAccount, setSwitchingAccount] = useState(false)
+  const {
+    logout: switchAccount,
+    logoutBusy: switchingAccount,
+    logoutTimer,
+    logoutError,
+    confirmLogout,
+    cancelLogout,
+  } = useLogout({ onLogout, onError: setError })
 
   useEffect(() => {
     if (!user || !token) return
@@ -53,21 +62,6 @@ export function InvitationLanding({
     })()
   }, [user, token, navigate])
 
-  async function switchAccount() {
-    setSwitchingAccount(true)
-    try {
-      const result = await api<unknown>('/auth/logout', { method: 'POST' })
-      // An expired session is already signed out.
-      if (result.error && result.error.code !== 'UNAUTHENTICATED')
-        setError('Unable to sign out. Please try again.')
-      else onLogout()
-    } catch {
-      setError('Unable to sign out. Please try again.')
-    } finally {
-      setSwitchingAccount(false)
-    }
-  }
-
   if (!token) {
     return (
       <PublicShell title="Invitation link">
@@ -85,6 +79,15 @@ export function InvitationLanding({
   }
   return (
     <PublicShell title="Joining organization">
+      {logoutTimer && (
+        <LogoutTimerDialog
+          timer={logoutTimer}
+          busy={switchingAccount}
+          error={logoutError}
+          onConfirm={(stop) => void confirmLogout(stop)}
+          onClose={cancelLogout}
+        />
+      )}
       {accountMismatch ? (
         <>
           <p className="notice notice-error" role="alert">

@@ -39,7 +39,7 @@ func main() {
 			os.Exit(1)
 		}
 	} else {
-		sender = platformemail.SMTP{Address: cfg.SMTPAddress, From: cfg.EmailFrom}
+		sender = platformemail.SMTP{Address: cfg.SMTPAddress, From: cfg.EmailFrom, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword, TLS: cfg.SMTPTLS}
 	}
 	server := &http.Server{Addr: cfg.APIAddress, Handler: httpserver.New(db, logger, sender, cfg.WebBaseURL, cfg.CookieSecure), ReadHeaderTimeout: 5 * time.Second}
 	go func() {

@@ -67,8 +67,16 @@ export function useProjects() {
     }
   }
 
+  function unassignmentLabel(memberName: string) {
+    return `Remove ${memberName} from ${assignmentProject ? `project ${assignmentProject.name}` : 'this project'}`
+  }
+
   async function changeAssignment(memberID: string, action: 'assign' | 'unassign') {
-    if (!assignmentProjectID) return
+    if (!assignmentProject) return
+    if (action === 'unassign') {
+      const member = members.find((item) => item.id === memberID)
+      if (!member || !window.confirm(`${unassignmentLabel(member.name)}?`)) return
+    }
     const result = await api<unknown>(
       `/organizations/${organizationID}/projects/${assignmentProjectID}/assignments/${memberID}`,
       { method: action === 'assign' ? 'POST' : 'DELETE' },
@@ -101,6 +109,7 @@ export function useProjects() {
     assignmentProjectID,
     setAssignmentProjectID,
     assigned,
+    unassignmentLabel,
     changeAssignment,
     assignable,
     assignmentMemberID,

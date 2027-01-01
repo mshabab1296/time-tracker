@@ -152,6 +152,7 @@ export type ReportAnalytics = {
 }
 export type WeekSummary = { weekStart: string; days: { date: string; durationSeconds: number }[] }
 export type Page =
+  | 'dashboard'
   | 'tracker'
   | 'entries'
   | 'reports'
